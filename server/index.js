@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { authRouter, initAuth, userFromRequest } from './lib/auth.js';
 import { channelStatus, sendAll } from './lib/channels.js';
+import { dataRouter, initData } from './lib/data.js';
 import { initStore, loadState, saveState } from './lib/store.js';
 import { nextDigestAt, startScheduler } from './lib/scheduler.js';
 
@@ -22,7 +23,8 @@ app.disable('x-powered-by');
 // Hosts like Render sit behind one proxy; this makes req.ip the visitor's address (used for sign-in rate limits).
 app.set('trust proxy', 1);
 app.use(cors({ origin: (origin, cb) => cb(null, !origin || ORIGINS.includes('*') || ORIGINS.includes(origin)) }));
-app.use(express.json({ limit: '1mb' }));
+// Whole-studio syncs can carry a few thousand rows.
+app.use(express.json({ limit: '10mb' }));
 
 // Optional shared secret (set API_KEY in .env and the same value in the studio's Settings).
 // A signed-in studio account works too, and the sign-in routes themselves are always reachable.
@@ -83,9 +85,13 @@ app.post('/api/sync', wrap(async (req, res) => {
   res.json({ ok: true, nextDigestAt: nextDigestAt(next) });
 }));
 
+// Studio data: /api/data plus one set of endpoints per collection (/api/tasks, /api/contents, …).
+app.use('/api', dataRouter);
+
 app.use((err, _req, res, _next) => {
-  console.error(err);
-  res.status(500).json({ error: err?.message || 'Server error' });
+  const status = Number(err?.status) || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: err?.message || 'Server error' });
 });
 
 const storage = await initStore().catch((err) => {
@@ -101,11 +107,16 @@ const accounts = await initAuth().catch((err) => {
   process.exit(1);
 });
 
+const collections = await initData().catch((err) => {
+  console.error(`\n❌ Could not prepare the data collections: ${err?.message || err}`);
+  process.exit(1);
+});
+
 app.listen(PORT, HOST, () => {
   const ch = channelStatus();
   console.log(`\n🍳 Whisk & Wander server → http://${HOST}:${PORT}`);
   console.log(`   email ${ch.email ? '✅' : '—'}   sms ${ch.sms ? '✅' : '—'}   whatsapp ${ch.whatsapp ? '✅' : '—'}`);
-  console.log(`   data → ${storage}`);
+  console.log(`   data → ${storage}, ${collections}`);
   console.log(`   accounts → ${accounts}\n`);
   startScheduler();
 });

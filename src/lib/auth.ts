@@ -8,9 +8,6 @@ export interface AuthUser {
   createdAt: string;
 }
 
-/** 'invite' = only invited emails · 'first-account' = no owner yet · 'closed' = sign-in only. */
-export type SignupMode = 'invite' | 'first-account' | 'closed';
-
 interface AuthState {
   token: string | null;
   user: AuthUser | null;
@@ -60,12 +57,10 @@ async function authRequest<T>(base: string, path: string, init: RequestInit = {}
   }
 }
 
-export const fetchAuthConfig = (base: string) => authRequest<{ signup: SignupMode }>(base, '/config');
-
 export const login = (base: string, email: string, password: string) =>
   authRequest<{ token: string; user: AuthUser }>(base, '/login', { method: 'POST', body: JSON.stringify({ email, password }) });
 
-export const signup = (base: string, name: string, email: string, password: string) =>
-  authRequest<{ token: string; user: AuthUser }>(base, '/signup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
-
 export const fetchMe = (base: string) => authRequest<{ token?: string; user: AuthUser }>(base, '/me');
+
+export const changePin = (base: string, currentPassword: string, newPassword: string) =>
+  authRequest<{ ok: boolean }>(base, '/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });

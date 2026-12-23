@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import AppShell, { useThemeController } from './components/layout/AppShell';
 import { fetchMe, useAuth } from './lib/auth';
 import { useSettings } from './lib/hooks';
 import { apiBase } from './lib/notify';
+import { isSyncedDevice, startSync } from './lib/sync';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
 
@@ -75,6 +76,7 @@ function AuthGate() {
   useThemeController();
   const token = useAuth((s) => s.token);
   const base = apiBase(useSettings());
+  const [firstSyncDone, setFirstSyncDone] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -91,7 +93,29 @@ function AuthGate() {
     // Validate once per session (and again if the server URL changes), not on every token refresh.
   }, [base, !!token]);
 
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    startSync()
+      .catch((err) => console.warn('Studio sync failed; using the data on this device for now.', err))
+      .finally(() => alive && setFirstSyncDone(true));
+    return () => {
+      alive = false;
+    };
+  }, [!!token]);
+
   if (!token) return <Login />;
+  // A new device waits for the account's data so it doesn't start from an empty studio.
+  if (!isSyncedDevice() && !firstSyncDone) {
+    return (
+      <div className="grid min-h-screen place-items-center px-6 text-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand/20 border-t-brand" />
+          <p className="muted text-sm">Loading your studio… the server may need up to a minute to wake up.</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <AppShell>
       <AnimatedRoutes />

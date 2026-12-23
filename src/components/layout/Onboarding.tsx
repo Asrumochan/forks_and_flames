@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { celebrate } from '../../lib/actions';
+import { useAuth } from '../../lib/auth';
 import { AVATARS } from '../../lib/constants';
 import { db, defaultSettings } from '../../lib/db';
 import { useSettingsRow } from '../../lib/hooks';
@@ -12,7 +13,8 @@ import { Button, Field, Input } from '../ui/primitives';
 
 export default function Onboarding() {
   const row = useSettingsRow();
-  const [name, setName] = useState('');
+  const accountName = useAuth((s) => s.user?.name);
+  const [name, setName] = useState(accountName ?? '');
   const [channel, setChannel] = useState('');
   const [avatar, setAvatar] = useState('🧑‍🍳');
   const [busy, setBusy] = useState<'demo' | 'fresh' | null>(null);

@@ -141,10 +141,12 @@ function limiter(max, windowMs) {
     clear: (key) => hits.delete(key),
   };
 }
-const loginLimiter = limiter(8, 15 * 60 * 1000); // 8 wrong passwords per email + IP per 15 min
+const loginLimiter = limiter(8, 15 * 60 * 1000); // 8 wrong PINs per email + IP per 15 min
 const signupLimiter = limiter(10, 60 * 60 * 1000); // 10 sign-up attempts per IP per hour
 const tooMany = (res, minutes) =>
   res.status(429).json({ error: `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.` });
+
+const PIN_RE = /^\d{4}$/;
 
 // Compared against when the email is unknown, so response times don't reveal which accounts exist.
 let dummyHash = '';
@@ -181,8 +183,7 @@ authRouter.post('/signup', wrap(async (req, res) => {
   signupLimiter.hit(ipKey);
 
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
-  if (password.length < 8) return res.status(400).json({ error: 'Use at least 8 characters for your password.' });
-  if (password.length > 200) return res.status(400).json({ error: 'That password is too long (200 characters max).' });
+  if (!PIN_RE.test(password)) return res.status(400).json({ error: 'Your PIN must be exactly 4 digits.' });
 
   const result = await serially(async () => {
     const list = allowList();
@@ -216,7 +217,7 @@ authRouter.post('/signup', wrap(async (req, res) => {
 authRouter.post('/login', wrap(async (req, res) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase().slice(0, 254);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!email || !password) return res.status(400).json({ error: 'Enter your email and password.' });
+  if (!email || !password) return res.status(400).json({ error: 'Enter your email and PIN.' });
 
   const key = `${req.ip || 'unknown'}|${email}`;
   const wait = loginLimiter.wait(key);
@@ -226,11 +227,26 @@ authRouter.post('/login', wrap(async (req, res) => {
   const ok = user ? await verifyPassword(password, user.passwordHash) : (await verifyPassword(password, dummyHash), false);
   if (!ok) {
     loginLimiter.hit(key);
-    return res.status(401).json({ error: "That email and password don't match." });
+    return res.status(401).json({ error: "That email and PIN don't match." });
   }
   loginLimiter.clear(key);
   await updateUser(user._id, { lastLoginAt: new Date().toISOString() });
   res.json({ token: signToken(user), user: publicUser(user) });
+}));
+
+/** Changes the sign-in PIN of the signed-in account (needs the current password or PIN). */
+authRouter.post('/password', wrap(async (req, res) => {
+  const claims = userFromRequest(req);
+  if (!claims) return res.status(401).json({ error: 'Not signed in.' });
+  const current = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const next = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (!PIN_RE.test(next)) return res.status(400).json({ error: 'Your new PIN must be exactly 4 digits.' });
+
+  const user = await findById(claims.sub);
+  if (!user) return res.status(401).json({ error: 'This account no longer exists.' });
+  if (!(await verifyPassword(current, user.passwordHash))) return res.status(403).json({ error: 'Your current password or PIN is wrong.' });
+  await updateUser(user._id, { passwordHash: await hashPassword(next) });
+  res.json({ ok: true });
 }));
 
 authRouter.get('/me', wrap(async (req, res) => {

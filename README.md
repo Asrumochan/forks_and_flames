@@ -118,9 +118,31 @@ Then run `npm run dev:all`, open **Updates**, check the server shows **Online**,
 
 The server keeps all its data in MongoDB and won't start without `MONGODB_URI`. A free MongoDB Atlas cluster is enough.
 
-- **What's stored:** one document (`_id: "studio"`) in the `state` collection and the studio accounts in the `users` collection of the `forks_and_flames` database (change it with `DB_NAME`). You don't need to create the database yourself: MongoDB creates it when the server first starts. The state document holds the synced snapshot, your contacts, channel and automation settings, and the log of sent digests and alerts. Scripts, media and analytics still stay in your browser.
+- **What's stored:** everything in the `forks_and_flames` database (change it with `DB_NAME`). You don't need to create the database yourself: MongoDB creates it when the server first starts.
+  - `users`: studio accounts.
+  - One collection per kind of studio data, every document tagged with its account's `userId`: `contents`, `tasks`, `scripts`, `ideas`, `hashtags`, `collabs`, `trips`, `metrics`, `followers`, `audio`, `media`, `notifications`, `activity` and `settings`.
+  - `state`: one document (`_id: "studio"`) the notification scheduler uses: the synced snapshot, contacts, channel and automation settings, and the log of sent digests and alerts.
+  - Uploaded image, video and audio files stay on the device that added them; their titles, tags and links sync.
 - **Sharing a cluster:** you can reuse another app's Atlas connection string. This server only reads and writes its own database, and Atlas creates it on the first save.
-- **Checking it works:** the server log shows `data → MongoDB (database "forks_and_flames")` at startup, and `/api/health` returns `"storage": "mongodb"`.
+- **Checking it works:** the server log shows `data → MongoDB (database "forks_and_flames"), 14 collections` at startup, and `/api/health` returns `"storage": "mongodb"`.
+
+### Data API
+
+Every data endpoint needs a signed-in account (`Authorization: Bearer <token>` from `/api/auth/login`) and only ever sees that account's rows. `:collection` is one of the collection names above, for example `/api/tasks`.
+
+| Method & path | What it does |
+|---|---|
+| `GET /api/data` | Every collection at once: `{ "tasks": [...], "contents": [...], ... }` |
+| `PUT /api/data` | Replaces the listed collections with the rows sent |
+| `GET /api/:collection` | All rows in a collection |
+| `GET /api/:collection/:id` | One row (`404` if missing) |
+| `POST /api/:collection` | Adds a row; the body needs an `id` (`409` if it exists) |
+| `PUT /api/:collection/:id` | Creates or replaces a row |
+| `PATCH /api/:collection/:id` | Changes some fields of a row |
+| `DELETE /api/:collection/:id` | Deletes a row (`204`) |
+| `POST /api/:collection/bulk` | Batch: `{ "put": [rows], "delete": [ids] }` |
+
+The studio uses these automatically. It saves every change on the device first, sends it to the server straight away (changes made offline are sent once you're back online), and loads changes from your other devices whenever you open or return to the app.
 
 ---
 
@@ -182,14 +204,15 @@ External services, used only when you trigger them: OpenStreetMap / CARTO map ti
 
 ## 💾 Your data
 
-- Everything lives in **this browser** (IndexedDB). Clearing site data deletes it, so use **Settings → Export backup** regularly. A backup can include your uploaded files, and you can restore it on another device.
+- Your studio is saved on this device (IndexedDB) and in your account on the server, so it follows you between your phone and computer once you sign in. The first device you sign in on uploads its data; other devices download it.
+- Uploaded image, video and audio files stay on the device that added them. Use **Settings → Export backup** (with files) to move them, and to keep a copy of everything.
 - In Media vault, click **"Protect my files from auto-cleanup"** to request persistent storage.
 - The YouTube API key and server key are stored only in your browser.
 
 ## 🌍 Deploying (optional)
 
 - **Studio on GitHub Pages (set up):** live at **https://asrumochan.github.io/forks_and_flames/**. Every push to `main` runs [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml), which installs, builds with `--base=/<repo>/` and publishes `dist/`. It also copies `index.html` to `404.html` so deep links such as `/forks_and_flames/tasks` still load. You can follow each deploy in the repo's **Actions** tab, or re-run it from there (**Run workflow**). In a fork or renamed repo, set **Settings → Pages → Source** to **GitHub Actions** once.
-  - The deployed studio keeps its own browser storage, separate from `localhost`. To move your data, use **Settings → Export backup** locally, then restore that backup on the live site.
+  - Sign in on the live site with the same account you use locally (pointed at the same server) and your studio syncs. Uploaded files don't sync; move them with **Settings → Export backup** and restore that backup on the live site.
 - **Studio elsewhere:** `npm run build` → host `dist/` on Netlify, Vercel or Cloudflare Pages. Add an SPA rewrite (all routes → `/index.html`).
 - **Server:** deploy `server/` to Render, Railway or a VPS with `HOST=0.0.0.0`, `API_KEY`, `NOTIFY_*`, `MONGODB_URI` and `CORS_ORIGIN=https://your-studio-domain` (for GitHub Pages: `https://asrumochan.github.io`, with no path). Then set the URL and key in **Settings → Integrations**.
 - **Render:** push this project to GitHub and create a **Blueprint** from it. `render.yaml` sets up the `cook-api` service, generates `API_KEY`, uses the `forks_and_flames` database, allows requests from the GitHub Pages studio (`CORS_ORIGIN`) and asks for `MONGODB_URI`. Add the `NOTIFY_*`, `SMTP_*` and `TWILIO_*` variables under the service's **Environment** tab. The free tier sleeps after 15 minutes without requests, and scheduled digests can't go out while it's asleep.

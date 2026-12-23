@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Database, Download, Eye, EyeOff, KeyRound, Monitor, Moon, Palette, Sun, Trash2, Upload, User } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,19 +7,79 @@ import { PageHeader, Switch } from '../components/ui/motion';
 import { Modal } from '../components/ui/overlays';
 import { Button, Card, CardHeader, Field, Input, Kbd, Select } from '../components/ui/primitives';
 import { celebrate, clearAllData, getSettings, saveSettings } from '../lib/actions';
+import { useAuth, changePin } from '../lib/auth';
 import { exportBackup, importBackup } from '../lib/backup';
 import { ACCENTS, AVATARS } from '../lib/constants';
 import { useSettings } from '../lib/hooks';
-import { checkServer, serverOf } from '../lib/notify';
+import { apiBase, checkServer, serverOf } from '../lib/notify';
 import { seedDemo } from '../lib/seed';
+import { pushAll } from '../lib/sync';
 import type { ThemeMode } from '../lib/types';
 import { cn } from '../lib/utils';
 import { useUI } from '../store/ui';
 
 const CURRENCIES = ['₹', '$', '€', '£', 'AED ', 'S$', 'A$'];
 
+/** A reset or restore replaces the whole studio, so the server copy is replaced too. */
+async function syncWholeStudio() {
+  try {
+    await pushAll();
+  } catch {
+    toast.error("Couldn't update your other devices", { description: 'The server is unreachable. Try again when you are back online.' });
+  }
+}
+
+const digits4 = (v: string) => v.replace(/\D/g, '').slice(0, 4);
+
+function ChangePin() {
+  const base = apiBase(useSettings());
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await changePin(base, current, next);
+      toast.success('PIN changed. Use it next time you sign in.');
+      setCurrent('');
+      setNext('');
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="hairline grid gap-4 border-t pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <Field label="Current password or PIN">
+        <Input type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
+      </Field>
+      <Field label="New PIN">
+        <Input
+          type="password"
+          inputMode="numeric"
+          pattern="[0-9]{4}"
+          maxLength={4}
+          required
+          value={next}
+          onChange={(e) => setNext(digits4(e.target.value))}
+          autoComplete="new-password"
+          placeholder="4 digits"
+        />
+      </Field>
+      <Button type="submit" loading={busy} disabled={next.length !== 4}>
+        Change PIN
+      </Button>
+    </form>
+  );
+}
+
 export default function Settings() {
   const settings = useSettings();
+  const accountName = useAuth((s) => s.user?.name);
   const theme = useUI((s) => s.theme);
   const setTheme = useUI((s) => s.setTheme);
   const accent = useUI((s) => s.accent);
@@ -51,6 +111,7 @@ export default function Settings() {
     try {
       const n = await importBackup(file);
       toast.success(`Restored ${n} records 🎉`);
+      void syncWholeStudio();
     } catch (err) {
       toast.error('Import failed', { description: (err as Error).message });
     } finally {
@@ -80,6 +141,7 @@ export default function Settings() {
     } else {
       toast.success('Everything cleared — fresh start 🌱');
     }
+    void syncWholeStudio();
     setBusy(null);
     setResetOpen(false);
     setConfirmText('');
@@ -94,8 +156,12 @@ export default function Settings() {
           <CardHeader title="Profile" subtitle="How the studio greets you" icon={<User className="h-4 w-4" />} />
           <div className="space-y-4 px-5 pt-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Your name">
-                <DraftInput value={settings.creatorName} onCommit={(v) => void saveSettings({ creatorName: v.trim() || 'Creator' })} />
+              <Field label="Your name" hint={accountName ? 'Your account name, used across the studio.' : undefined}>
+                {accountName ? (
+                  <Input value={accountName} readOnly disabled />
+                ) : (
+                  <DraftInput value={settings.creatorName} onCommit={(v) => void saveSettings({ creatorName: v.trim() || 'Creator' })} />
+                )}
               </Field>
               <Field label="Channel / page">
                 <DraftInput value={settings.channelName} onCommit={(v) => void saveSettings({ channelName: v.trim() || 'My channel' })} />
@@ -136,6 +202,7 @@ export default function Settings() {
                 </Select>
               </Field>
             </div>
+            {accountName && <ChangePin />}
           </div>
         </Card>
 

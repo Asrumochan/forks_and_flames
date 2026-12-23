@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useAuth } from './auth';
 import { db, defaultSettings } from './db';
 import type {
   AppSettings,
@@ -34,11 +35,13 @@ export function useSettingsRow() {
   return useLiveQuery(async () => (await db.settings.get('app')) ?? null, []);
 }
 
-/** Always returns usable settings (defaults until loaded). */
+/** Always returns usable settings (defaults until loaded). While signed in, the account name is the creator name. */
 export function useSettings(): AppSettings {
   const row = useSettingsRow();
   const fallback = useRef(defaultSettings());
-  return row ?? fallback.current;
+  const accountName = useAuth((s) => s.user?.name);
+  const settings = row ?? fallback.current;
+  return useMemo(() => (accountName ? { ...settings, creatorName: accountName } : settings), [settings, accountName]);
 }
 
 // ───────────────────────── Blob URLs ─────────────────────────
