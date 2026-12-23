@@ -209,6 +209,17 @@ export const TASK_TAGS: { id: TaskTag; label: string; emoji: string }[] = [
 ];
 export const TASK_TAG_MAP = Object.fromEntries(TASK_TAGS.map((t) => [t.id, t])) as Record<TaskTag, (typeof TASK_TAGS)[number]>;
 
+/** To-dos every new cooking video starts with (each can be edited or deleted). `due` ties a to-do to the shoot or publish date. */
+export const STARTER_TODOS: { title: string; tag: TaskTag; due?: 'shoot' | 'publish' }[] = [
+  { title: 'Buy ingredients', tag: 'shopping', due: 'shoot' },
+  { title: 'Prep ingredients & props', tag: 'shoot', due: 'shoot' },
+  { title: 'Shoot the video', tag: 'shoot', due: 'shoot' },
+  { title: 'Edit the video', tag: 'edit' },
+  { title: 'Pick the audio', tag: 'edit' },
+  { title: 'Write caption & hashtags', tag: 'upload' },
+  { title: 'Upload & share', tag: 'upload', due: 'publish' },
+];
+
 // ───────────────────────── Audio ─────────────────────────
 export const MOODS: { id: Mood; label: string; emoji: string }[] = [
   { id: 'chill', label: 'Chill', emoji: '😌' },

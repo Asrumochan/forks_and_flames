@@ -84,8 +84,8 @@ export default function QuickAdd() {
         publishDate: publishDate || undefined,
         shootDate: shootDate || undefined,
         priority,
-      });
-      toast.success('Content added 🎬', { description: item.title, action: { label: 'Open', onClick: () => openContent(item.id) } });
+      }, { starterTodos: true });
+      toast.success('Video added 🍳', { description: 'Starter checklist ready', action: { label: 'Open', onClick: () => openContent(item.id) } });
     } else if (kind === 'task') {
       await createTask({ title: text, dueDate: dueDate || undefined, priority, tag: tag || undefined, contentId: contentId || undefined });
       toast.success('Task added ✅');
@@ -96,7 +96,7 @@ export default function QuickAdd() {
     close();
   };
 
-  const titles: Record<QuickAddKind, string> = { content: 'New content', task: 'New task', idea: 'Capture an idea' };
+  const titles: Record<QuickAddKind, string> = { content: 'New video', task: 'New task', idea: 'Capture an idea' };
 
   return (
     <Modal
@@ -121,7 +121,7 @@ export default function QuickAdd() {
           value={kind}
           onChange={setKind}
           options={[
-            { value: 'content', label: '🎬 Content' },
+            { value: 'content', label: '🍳 Video' },
             { value: 'task', label: '✅ Task' },
             { value: 'idea', label: '💡 Idea' },
           ]}
@@ -132,7 +132,7 @@ export default function QuickAdd() {
             <Textarea autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Ranking every momo stall in Darjeeling…" />
           </Field>
         ) : (
-          <Field label={kind === 'content' ? 'Title' : 'What needs doing?'}>
+          <Field label={kind === 'content' ? 'Video title' : 'What needs doing?'}>
             <Input
               autoFocus
               value={title}
@@ -158,15 +158,6 @@ export default function QuickAdd() {
                   >
                     {e}
                   </button>
-                ))}
-              </div>
-            </Field>
-            <Field label="Category" as="div">
-              <div className="flex flex-wrap gap-2">
-                {CATEGORIES.map((c) => (
-                  <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>
-                    {c.emoji} {c.label}
-                  </Chip>
                 ))}
               </div>
             </Field>

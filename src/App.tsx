@@ -18,7 +18,6 @@ const Ideas = lazy(() => import('./pages/Ideas'));
 const AudioLibrary = lazy(() => import('./pages/AudioLibrary'));
 const MediaVault = lazy(() => import('./pages/MediaVault'));
 const Trips = lazy(() => import('./pages/Trips'));
-const Analytics = lazy(() => import('./pages/Analytics'));
 const Collabs = lazy(() => import('./pages/Collabs'));
 const Updates = lazy(() => import('./pages/Updates'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -56,7 +55,6 @@ function AnimatedRoutes() {
             <Route path="/audio" element={<AudioLibrary />} />
             <Route path="/media" element={<MediaVault />} />
             <Route path="/trips" element={<Trips />} />
-            <Route path="/analytics" element={<Analytics />} />
             <Route path="/collabs" element={<Collabs />} />
             <Route path="/updates" element={<Updates />} />
             <Route path="/settings" element={<Settings />} />

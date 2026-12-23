@@ -2,7 +2,7 @@ import confetti from 'canvas-confetti';
 import type { Table } from 'dexie';
 import { toast } from 'sonner';
 import { useUI } from '../store/ui';
-import { CATEGORY_MAP, STAGE_MAP } from './constants';
+import { CATEGORY_MAP, STAGE_MAP, STARTER_TODOS } from './constants';
 import { db, defaultSettings, patchRow } from './db';
 import type {
   ActivityKind,
@@ -84,7 +84,7 @@ export function newContent(partial: Partial<ContentItem> = {}): ContentItem {
   const now = nowISO();
   const item: ContentItem = {
     id: uid(),
-    title: 'Untitled content',
+    title: 'Untitled video',
     emoji: '🍳',
     category: 'cooking',
     format: 'reel',
@@ -105,11 +105,41 @@ export function newContent(partial: Partial<ContentItem> = {}): ContentItem {
   return item;
 }
 
-export async function createContent(partial: Partial<ContentItem>): Promise<ContentItem> {
+export async function createContent(partial: Partial<ContentItem>, options: { starterTodos?: boolean } = {}): Promise<ContentItem> {
   const item = newContent(partial);
   await db.contents.add(item);
+  if (options.starterTodos) await addStarterTodos(item);
   await logActivity(item.emoji, `Added “${item.title}” to ${STAGE_MAP[item.stage].label}`, 'create');
   return item;
+}
+
+/** Adds the standard cooking-video to-dos to a video, dated from its shoot / publish dates. */
+export async function addStarterTodos(item: ContentItem) {
+  const dates = { shoot: item.shootDate, publish: item.publishDate };
+  const base = Date.now();
+  await db.tasks.bulkAdd(
+    STARTER_TODOS.map((t, i) => ({
+      id: uid(),
+      title: t.title,
+      tag: t.tag,
+      dueDate: t.due ? dates[t.due] : undefined,
+      contentId: item.id,
+      done: false,
+      priority: 'medium' as const,
+      order: base + i,
+      createdAt: nowISO(),
+    })),
+  );
+}
+
+/** A video's progress: its to-dos, ticked ingredients and planned shots, counted together. */
+export function videoProgress(item: ContentItem, tasks: Task[]): { done: number; total: number } {
+  const ingredients = item.recipe?.ingredients ?? [];
+  const have = new Set(item.recipe?.have ?? []);
+  return {
+    done: tasks.filter((t) => t.done).length + ingredients.filter((i) => have.has(i)).length + item.shots.filter((s) => s.done).length,
+    total: tasks.length + ingredients.length + item.shots.length,
+  };
 }
 
 export async function updateContent(id: string, changes: Partial<ContentItem>) {
@@ -175,10 +205,10 @@ export async function promoteIdea(idea: Idea) {
     emoji: CATEGORY_MAP[idea.category].emoji,
     stage: 'idea',
     tags: idea.tags,
-    notes: idea.url ? `Inspiration: ${idea.url}` : undefined,
-  });
+    inspiration: idea.url ? [{ id: uid(), url: idea.url }] : undefined,
+  }, { starterTodos: true });
   await patchRow(db.ideas, idea.id, { promoted: true });
-  toast.success('Moved to your pipeline ✨', {
+  toast.success('Added to your videos ✨', {
     description: item.title,
     action: { label: 'Open', onClick: () => useUI.getState().openContent(item.id) },
   });

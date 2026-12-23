@@ -8,7 +8,6 @@ import 'yet-another-react-lightbox/styles.css';
 import ReactPlayer from 'react-player';
 import { Download, ExternalLink, HardDrive, Heart, Link2, MoreHorizontal, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
-import { linkKind } from '../components/content/tabs/AssetsTab';
 import MediaThumb, { mediaSrc } from '../components/media/MediaThumb';
 import { EmptyState, PageHeader, ProgressBar, Segmented } from '../components/ui/motion';
 import { Menu, MenuItem, MenuLabel, MenuSeparator, Modal } from '../components/ui/overlays';
@@ -17,7 +16,7 @@ import { deleteWithUndo, logActivity } from '../lib/actions';
 import { db, patchRow } from '../lib/db';
 import { releaseBlobUrl, useContents, useMedia } from '../lib/hooks';
 import type { MediaAsset } from '../lib/types';
-import { bytes, cn, downloadBlob, hostname, isValidUrl, nowISO, uid, youtubeId } from '../lib/utils';
+import { bytes, cn, downloadBlob, hostname, isValidUrl, linkKind, nowISO, uid, youtubeId } from '../lib/utils';
 
 type KindFilter = 'all' | 'image' | 'video' | 'link';
 

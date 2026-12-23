@@ -402,12 +402,12 @@ export default function Pipeline() {
   return (
     <div>
       <PageHeader
-        title="Content pipeline"
+        title="Pipeline"
         emoji="🎬"
-        subtitle={`${contents.length} pieces · ${editingCount} in editing · ${readyCount} ready to upload`}
+        subtitle={`${contents.length} videos · ${editingCount} in editing · ${readyCount} ready to upload`}
         actions={
           <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => openQuickAdd('content')}>
-            New content
+            New video
           </Button>
         }
       />

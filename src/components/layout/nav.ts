@@ -1,17 +1,16 @@
 import {
   BellRing,
   CalendarDays,
+  ChefHat,
   Clapperboard,
   Handshake,
   Images,
-  LayoutDashboard,
   Lightbulb,
   ListTodo,
   Map as MapIcon,
   Music2,
   ScrollText,
   Settings,
-  TrendingUp,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -26,7 +25,7 @@ export const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: 'Create',
     items: [
-      { to: '/', label: 'Dashboard', icon: LayoutDashboard, keywords: 'home overview' },
+      { to: '/', label: 'Videos', icon: ChefHat, keywords: 'home videos recipes to-do' },
       { to: '/pipeline', label: 'Pipeline', icon: Clapperboard, keywords: 'kanban board editing upload status' },
       { to: '/planner', label: 'Planner', icon: CalendarDays, keywords: 'calendar schedule plan' },
       { to: '/tasks', label: 'Tasks', icon: ListTodo, keywords: 'todo checklist' },
@@ -45,7 +44,6 @@ export const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: 'Grow',
     items: [
-      { to: '/analytics', label: 'Analytics', icon: TrendingUp, keywords: 'views stats insights interaction' },
       { to: '/collabs', label: 'Collabs', icon: Handshake, keywords: 'brand deals sponsorship money' },
       { to: '/updates', label: 'Updates', icon: BellRing, keywords: 'email sms whatsapp notifications' },
     ],

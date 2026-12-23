@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Database, Download, Eye, EyeOff, KeyRound, Monitor, Moon, Palette, Sun, Trash2, Upload, User } from 'lucide-react';
+import { Check, Database, Download, KeyRound, Monitor, Moon, Palette, Sun, Trash2, Upload, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { DraftInput } from '../components/ui/DraftField';
 import { PageHeader, Switch } from '../components/ui/motion';
@@ -84,7 +84,6 @@ export default function Settings() {
   const setTheme = useUI((s) => s.setTheme);
   const accent = useUI((s) => s.accent);
   const setAccent = useUI((s) => s.setAccent);
-  const [showKey, setShowKey] = useState(false);
   const [includeFiles, setIncludeFiles] = useState(true);
   const [resetOpen, setResetOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
@@ -181,27 +180,15 @@ export default function Settings() {
                 ))}
               </div>
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={`Weekly posting goal · ${settings.weeklyGoal} posts`}>
-                <input
-                  type="range"
-                  min={1}
-                  max={14}
-                  value={settings.weeklyGoal}
-                  onChange={(e) => void saveSettings({ weeklyGoal: Number(e.target.value) })}
-                  className="mt-3 w-full accent-[rgb(var(--brand))]"
-                />
-              </Field>
-              <Field label="Currency">
-                <Select value={settings.currency} onChange={(e) => void saveSettings({ currency: e.target.value })}>
-                  {CURRENCIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c.trim()}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
+            <Field label="Currency" className="sm:max-w-xs">
+              <Select value={settings.currency} onChange={(e) => void saveSettings({ currency: e.target.value })}>
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c.trim()}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             {accountName && <ChangePin />}
           </div>
         </Card>
@@ -247,7 +234,7 @@ export default function Settings() {
 
         {/* Integrations */}
         <Card className="pb-5">
-          <CardHeader title="Integrations" subtitle="Notification server & YouTube stats" icon={<KeyRound className="h-4 w-4" />} />
+          <CardHeader title="Integrations" subtitle="Notification server" icon={<KeyRound className="h-4 w-4" />} />
           <div className="space-y-4 px-5 pt-4">
             <Field label="Notification server URL" hint="Leave blank to use the studio's own server (the /api proxy when running locally).">
               <div className="flex gap-2">
@@ -265,28 +252,6 @@ export default function Settings() {
                 placeholder="Leave blank for local use"
                 autoComplete="off"
               />
-            </Field>
-            <Field
-              label="YouTube Data API key (optional)"
-              hint={
-                <>
-                  Enables “Sync YouTube” on Analytics. Create a free key in Google Cloud Console → APIs & Services → enable “YouTube Data API v3” → Credentials. Stored only in this browser.
-                </>
-              }
-            >
-              <div className="relative">
-                <DraftInput
-                  value={settings.youtubeApiKey}
-                  onCommit={(v) => void saveSettings({ youtubeApiKey: v.trim() })}
-                  type={showKey ? 'text' : 'password'}
-                  placeholder="AIza…"
-                  className="pr-10"
-                  autoComplete="off"
-                />
-                <button type="button" aria-label={showKey ? 'Hide key' : 'Show key'} onClick={() => setShowKey((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700">
-                  {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
             </Field>
           </div>
         </Card>

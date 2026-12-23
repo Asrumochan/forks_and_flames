@@ -1,8 +1,7 @@
 import { format, parseISO } from 'date-fns';
 import { COLLAB_STATUS_MAP, STAGE_MAP } from './constants';
 import type { AppSettings, Channel, Collab, ContentItem, Contacts, Task } from './types';
-import { daysUntil, formatCount, friendlyDate, todayStr } from './utils';
-import type { Totals } from './analytics';
+import { daysUntil, friendlyDate, todayStr } from './utils';
 import { authHeaders } from './auth';
 
 export interface ServerHealth {
@@ -156,32 +155,6 @@ export function buildDailyDigest(
   lines.push('');
   lines.push('Have a delicious day of creating! 🍳✈️');
   return { subject: `Your studio digest — ${format(new Date(), 'd MMM')}`, message: lines.join('\n') };
-}
-
-export function buildWeeklyReport(
-  name: string,
-  week: Totals,
-  prev: Totals,
-  published: ContentItem[],
-  topTitle?: string,
-): { subject: string; message: string } {
-  const delta = (a: number, b: number) => (b > 0 ? `${a >= b ? '▲' : '▼'} ${Math.abs(((a - b) / b) * 100).toFixed(0)}%` : '—');
-  const lines = [
-    `📊 Weekly report for ${name}`,
-    '',
-    `👀 Views: ${formatCount(week.views)} (${delta(week.views, prev.views)} vs last week)`,
-    `❤️ Likes: ${formatCount(week.likes)}`,
-    `💬 Comments: ${formatCount(week.comments)}`,
-    `🔁 Shares: ${formatCount(week.shares)}`,
-    `💾 Saves: ${formatCount(week.saves)}`,
-    `⚡ Engagement rate: ${(week.rate * 100).toFixed(1)}%`,
-    '',
-    `🚀 Published this week: ${published.length}`,
-    ...published.slice(0, 5).map((c) => `   • ${c.title}`),
-  ];
-  if (topTitle) lines.push('', `🏆 Top performer: ${topTitle}`);
-  lines.push('', 'Keep cooking, keep wandering! ✨');
-  return { subject: `Weekly creator report — ${format(new Date(), 'd MMM')}`, message: lines.join('\n') };
 }
 
 export function buildDeadlineAlert(contents: ContentItem[]): { subject: string; message: string } {

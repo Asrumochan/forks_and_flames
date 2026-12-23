@@ -7,10 +7,8 @@ import type {
   AudioTrack,
   Collab,
   ContentItem,
-  FollowerLog,
   Idea,
   MediaAsset,
-  MetricSnapshot,
   Script,
   Task,
   Trip,
@@ -24,8 +22,6 @@ export const useTasks = () => useLiveQuery(() => db.tasks.toArray(), [], EMPTY a
 export const useScripts = () => useLiveQuery(() => db.scripts.orderBy('updatedAt').reverse().toArray(), [], EMPTY as Script[]);
 export const useAudio = () => useLiveQuery(() => db.audio.orderBy('createdAt').reverse().toArray(), [], EMPTY as AudioTrack[]);
 export const useMedia = () => useLiveQuery(() => db.media.orderBy('createdAt').reverse().toArray(), [], EMPTY as MediaAsset[]);
-export const useMetrics = () => useLiveQuery(() => db.metrics.toArray(), [], EMPTY as MetricSnapshot[]);
-export const useFollowers = () => useLiveQuery(() => db.followers.orderBy('date').toArray(), [], EMPTY as FollowerLog[]);
 export const useIdeas = () => useLiveQuery(() => db.ideas.orderBy('createdAt').reverse().toArray(), [], EMPTY as Idea[]);
 export const useCollabs = () => useLiveQuery(() => db.collabs.toArray(), [], EMPTY as Collab[]);
 export const useTrips = () => useLiveQuery(() => db.trips.orderBy('createdAt').toArray(), [], EMPTY as Trip[]);

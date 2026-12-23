@@ -8,11 +8,9 @@ import type {
   CheckItem,
   Collab,
   ContentItem,
-  FollowerLog,
   HashtagSet,
   Idea,
   MediaAsset,
-  MetricSnapshot,
   NotificationLog,
   Platform,
   Script,
@@ -50,45 +48,6 @@ function poster(title: string, emoji: string, from: string, to: string): Blob {
 <text x="540" y="1095" font-family="Segoe UI, sans-serif" font-size="32" fill="#fff" opacity=".85" text-anchor="middle" letter-spacing="10">THUMBNAIL DRAFT</text>
 </svg>`;
   return new Blob([svg], { type: 'image/svg+xml' });
-}
-
-interface Profile {
-  like: number;
-  comment: number;
-  share: number;
-  save: number;
-}
-
-const PROFILES: Record<string, Profile> = {
-  cooking: { like: 0.072, comment: 0.006, share: 0.011, save: 0.038 },
-  travel: { like: 0.064, comment: 0.005, share: 0.019, save: 0.046 },
-  foodtour: { like: 0.081, comment: 0.009, share: 0.016, save: 0.024 },
-};
-
-/** Cumulative snapshots that grow like real posts: fast early, long tail. */
-function snapshots(contentId: string, platform: Platform, publishedDaysAgo: number, peak: number, profile: Profile): MetricSnapshot[] {
-  const marks = [1, 2, 3, 5, 7, 10, 14, 21, 30, 45, 60];
-  const out: MetricSnapshot[] = [];
-  let prevViews = 0;
-  for (const m of marks) {
-    if (m > publishedDaysAgo) break;
-    const growth = 1 - Math.exp(-m / 6);
-    const views = Math.max(prevViews, Math.round(peak * growth * (0.96 + rand() * 0.08)));
-    prevViews = views;
-    const jitter = () => 0.9 + rand() * 0.2;
-    out.push({
-      id: uid(),
-      contentId,
-      platform,
-      date: addDaysStr(-(publishedDaysAgo - m)),
-      views,
-      likes: Math.round(views * profile.like * jitter()),
-      comments: Math.round(views * profile.comment * jitter()),
-      shares: Math.round(views * profile.share * jitter()),
-      saves: Math.round(views * profile.save * jitter()),
-    });
-  }
-  return out;
 }
 
 export async function seedDemo(settingsOverrides: Partial<AppSettings> = {}) {
@@ -289,37 +248,6 @@ export async function seedDemo(settingsOverrides: Partial<AppSettings> = {}) {
     }),
   ].map((c, i) => ({ ...c, order: i, createdAt: isoDaysAgo(40 - i * 3), updatedAt: isoDaysAgo(Math.max(0, 10 - i)) }));
 
-  // ───────── Metrics ─────────
-  const metrics: MetricSnapshot[] = [
-    ...snapshots(ids.maggi, 'instagram', 12, 86000, PROFILES.cooking),
-    ...snapshots(ids.maggi, 'youtube', 12, 42000, PROFILES.cooking),
-    ...snapshots(ids.delhi, 'youtube', 26, 38500, PROFILES.foodtour),
-    ...snapshots(ids.delhi, 'instagram', 26, 22000, PROFILES.foodtour),
-    ...snapshots(ids.delhi, 'facebook', 25, 9200, PROFILES.foodtour),
-    ...snapshots(ids.cheesecake, 'instagram', 6, 54000, PROFILES.cooking),
-    ...snapshots(ids.cheesecake, 'facebook', 6, 12500, PROFILES.cooking),
-    ...snapshots(ids.cheesecake, 'pinterest', 5, 6100, PROFILES.cooking),
-    ...snapshots(ids.bangkok, 'instagram', 44, 128000, PROFILES.travel),
-    ...snapshots(ids.bangkok, 'youtube', 44, 61000, PROFILES.travel),
-    ...snapshots(ids.panipuri, 'youtube', 3, 21000, PROFILES.cooking),
-    ...snapshots(ids.panipuri, 'instagram', 3, 33000, PROFILES.cooking),
-  ];
-
-  // ───────── Followers (weekly, 12 weeks) ─────────
-  const followers: FollowerLog[] = [];
-  const growth: [Platform, number, number][] = [
-    ['instagram', 15400, 24800],
-    ['youtube', 8200, 11900],
-    ['facebook', 3100, 3900],
-  ];
-  for (const [platform, start, end] of growth) {
-    for (let w = 12; w >= 0; w--) {
-      const t = (12 - w) / 12;
-      const eased = t * t * (3 - 2 * t);
-      followers.push({ id: uid(), platform, date: addDaysStr(-w * 7), count: Math.round(start + (end - start) * eased + between(-60, 60)) });
-    }
-  }
-
   // ───────── Tasks ─────────
   const t = (title: string, extra: Partial<Task>): Task => ({
     id: uid(),
@@ -482,15 +410,13 @@ export async function seedDemo(settingsOverrides: Partial<AppSettings> = {}) {
 
   const notifications: NotificationLog[] = [
     { id: uid(), channel: 'whatsapp', to: 'me', subject: 'Daily digest', message: 'Digest sent via WhatsApp (demo entry).', status: 'fallback', createdAt: isoDaysAgo(1, 8) },
-    { id: uid(), channel: 'email', to: 'me', subject: 'Weekly creator report', message: 'Weekly report (demo entry).', status: 'sent', createdAt: isoDaysAgo(4, 9) },
+    { id: uid(), channel: 'email', to: 'me', subject: 'Upcoming deadlines', message: 'Deadline alert (demo entry).', status: 'sent', createdAt: isoDaysAgo(4, 9) },
   ];
 
   const settings = defaultSettings(settingsOverrides);
 
   await db.transaction('rw', db.tables, async () => {
     await db.contents.bulkPut(contents);
-    await db.metrics.bulkPut(metrics);
-    await db.followers.bulkPut(followers);
     await db.tasks.bulkPut(tasks);
     await db.scripts.bulkPut(scripts);
     await db.audio.bulkPut(audio);

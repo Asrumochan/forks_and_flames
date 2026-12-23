@@ -8,14 +8,12 @@ import { DraftInput } from '../components/ui/DraftField';
 import { PageHeader, Segmented, Switch } from '../components/ui/motion';
 import { Badge, Button, Card, CardHeader, Field, Input, Textarea } from '../components/ui/primitives';
 import { saveSettings } from '../lib/actions';
-import { groupPairs, latestSnapshots, perContent, totalsBetween } from '../lib/analytics';
 import { db } from '../lib/db';
-import { useCollabs, useContents, useMetrics, useSettings, useTasks } from '../lib/hooks';
+import { useCollabs, useContents, useSettings, useTasks } from '../lib/hooks';
 import {
   apiBase,
   buildDailyDigest,
   buildDeadlineAlert,
-  buildWeeklyReport,
   checkServer,
   mailtoLink,
   sendViaServer,
@@ -25,9 +23,9 @@ import {
   type ServerHealth,
 } from '../lib/notify';
 import type { Channel, NotificationLog } from '../lib/types';
-import { addDaysStr, cn, nowISO, timeAgo, todayStr, uid } from '../lib/utils';
+import { cn, nowISO, timeAgo, uid } from '../lib/utils';
 
-type Template = 'digest' | 'weekly' | 'deadlines' | 'custom';
+type Template = 'digest' | 'deadlines' | 'custom';
 
 const CHANNELS: { id: Channel; label: string; icon: JSX.Element; hint: string }[] = [
   { id: 'whatsapp', label: 'WhatsApp', icon: <FaWhatsapp className="h-4 w-4 text-[#25D366]" />, hint: 'Twilio WhatsApp sandbox or Business number' },
@@ -47,7 +45,6 @@ export default function Updates() {
   const tasks = useTasks();
   const contents = useContents();
   const collabs = useCollabs();
-  const metrics = useMetrics();
   const logs = useLiveQuery(() => db.notifications.orderBy('createdAt').reverse().limit(25).toArray(), [], [] as NotificationLog[]);
   const [health, setHealth] = useState<ServerHealth | null>(null);
   const [checking, setChecking] = useState(false);
@@ -73,16 +70,8 @@ export default function Updates() {
   const generated = useMemo(() => {
     if (template === 'digest') return buildDailyDigest(settings.creatorName, { tasks, contents, collabs });
     if (template === 'deadlines') return buildDeadlineAlert(contents);
-    if (template === 'weekly') {
-      const pairs = groupPairs(metrics);
-      const week = totalsBetween(pairs, addDaysStr(-7), todayStr());
-      const prev = totalsBetween(pairs, addDaysStr(-14), addDaysStr(-7));
-      const published = contents.filter((c) => c.stage === 'published' && (c.publishedAt?.slice(0, 10) ?? c.publishDate ?? '') > addDaysStr(-7));
-      const top = perContent(contents, latestSnapshots(metrics))[0];
-      return buildWeeklyReport(settings.creatorName, week, prev, published, top?.item.title);
-    }
     return { subject: `Update from ${settings.channelName}`, message: '' };
-  }, [template, settings.creatorName, settings.channelName, tasks, contents, collabs, metrics]);
+  }, [template, settings.creatorName, settings.channelName, tasks, contents, collabs]);
 
   // Refresh the editable draft when the template (or its data) changes
   useEffect(() => {
@@ -134,7 +123,7 @@ export default function Updates() {
 
   return (
     <div>
-      <PageHeader title="Updates & reminders" emoji="🔔" subtitle="Get your digest, deadlines and weekly numbers on WhatsApp, SMS or email." />
+      <PageHeader title="Updates & reminders" emoji="🔔" subtitle="Get your daily digest and deadlines on WhatsApp, SMS or email." />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
@@ -148,7 +137,6 @@ export default function Updates() {
                 onChange={setTemplate}
                 options={[
                   { value: 'digest', label: '☀️ Daily digest' },
-                  { value: 'weekly', label: '📊 Weekly report' },
                   { value: 'deadlines', label: '⏰ Deadlines' },
                   { value: 'custom', label: '✍️ Custom' },
                 ]}

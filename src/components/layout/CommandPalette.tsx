@@ -54,7 +54,7 @@ export default function CommandPalette() {
 
                 <Command.Group heading="Create">
                   <Command.Item className={ITEM} value="new content video reel" onSelect={() => run(() => openQuickAdd('content'))}>
-                    <Clapperboard className="h-4 w-4 text-brand" /> New content
+                    <Clapperboard className="h-4 w-4 text-brand" /> New video
                   </Command.Item>
                   <Command.Item className={ITEM} value="new task todo" onSelect={() => run(() => openQuickAdd('task'))}>
                     <ListTodo className="h-4 w-4 text-brand" /> New task

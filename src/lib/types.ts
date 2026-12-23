@@ -46,7 +46,16 @@ export interface Recipe {
   cookMins?: number;
   cuisine?: string;
   ingredients: string[];
+  /** Ingredients ticked off (bought / prepped), matched by their text. */
+  have?: string[];
   steps: string[];
+}
+
+/** A reel or video that inspired this one. */
+export interface InspirationLink {
+  id: string;
+  url: string;
+  note?: string;
 }
 
 export interface EditingInfo {
@@ -77,6 +86,8 @@ export interface ContentItem {
   shots: CheckItem[];
   audioIds: string[];
   recipe?: Recipe;
+  titleIdeas?: string[];
+  inspiration?: InspirationLink[];
   caption?: string;
   notes?: string;
   publishedAt?: string;

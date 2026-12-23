@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Clapperboard, Lightbulb, ListTodo, Moon, Plus, Search, Sun } from 'lucide-react';
+import { ChefHat, Lightbulb, ListTodo, Moon, Plus, Search, Sun } from 'lucide-react';
 import { useUI } from '../../store/ui';
 import { Button, Kbd } from '../ui/primitives';
 import { Menu, MenuItem, MenuLabel } from '../ui/overlays';
@@ -70,8 +70,8 @@ export default function Topbar() {
               }
             >
               <MenuLabel>Quick create</MenuLabel>
-              <MenuItem icon={<Clapperboard />} onSelect={() => openQuickAdd('content')}>
-                New content
+              <MenuItem icon={<ChefHat />} onSelect={() => openQuickAdd('content')}>
+                New video
               </MenuItem>
               <MenuItem icon={<ListTodo />} onSelect={() => openQuickAdd('task')}>
                 New task

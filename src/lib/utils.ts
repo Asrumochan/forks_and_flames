@@ -131,6 +131,13 @@ export const isImageUrl = (url: string) => /\.(png|jpe?g|gif|webp|avif|svg)(\?.*
 export const isVideoFileUrl = (url: string) => /\.(mp4|webm|mov|m4v|ogv)(\?.*)?$/i.test(url);
 export const isAudioFileUrl = (url: string) => /\.(mp3|wav|m4a|aac|ogg|flac)(\?.*)?$/i.test(url);
 
+/** What a pasted link points to, for the media vault. */
+export function linkKind(url: string): 'image' | 'video' | 'link' {
+  if (isImageUrl(url)) return 'image';
+  if (youtubeId(url) || isVideoFileUrl(url) || /vimeo\.com|instagram\.com\/(reel|p)\//i.test(url)) return 'video';
+  return 'link';
+}
+
 export function hostname(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '');

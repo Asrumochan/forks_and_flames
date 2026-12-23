@@ -1,6 +1,6 @@
 # 🍳✈️ Forks and Flames — Creator Studio
 
-A warm, animated workspace for **cooking & travel content creators**: plan ideas, write scripts, track shooting, editing and uploads, store your audio picks and media, log views and interactions, get insights — and receive updates on **WhatsApp, SMS or email**.
+A warm, mobile-first to-do app for **cooking video creators**. Each video gets its own checklist page: to-dos, inspiration reels, ingredients, recipe steps, title ideas, caption, audio choices, shot list, where to upload, script and notes, so you can track every video from idea to upload and reuse what worked next time.
 
 Everything is stored privately in your browser (IndexedDB), so it works offline. An **optional** small Node server sends WhatsApp / SMS / email messages and scheduled digests, and can keep its own data in MongoDB Atlas.
 
@@ -10,9 +10,9 @@ Everything is stored privately in your browser (IndexedDB), so it works offline.
 
 | Area | What you get |
 |---|---|
-| 🏠 **Dashboard** | Greeting, weekly-goal ring, creating streak, KPI tiles with sparklines, pipeline at a glance, up-next timeline, today's tasks |
+| 🍳 **My videos** (home) | Your videos as a to-do list: progress bar and next to-do for each, filter by in progress / uploaded, plus everything due today |
 | 🎬 **Pipeline** | Drag-and-drop kanban (Idea → Scripting → Shooting → Editing → Ready → Published, confetti on publish) · **Editing desk** (rough cut → colour → sound → review → exported) · **Upload tracker** per platform (not started / scheduled / uploading / live / failed) |
-| 📄 **Content details** | Drawer with overview, shot list, editing status, script, attached audio and media, **recipe card** (turns into a caption in one click), per-platform upload status and links, caption with character limits and hashtag sets, stats |
+| 📄 **Video page** | One scrollable page of collapsible sections: shoot / upload dates, **to-do checklist** (new videos start with a cooking checklist: buy ingredients → shoot → edit → caption → upload), **inspiration reels**, **ingredients** you tick off as you buy or prep them, recipe steps (turn into a caption in one click), **title ideas**, caption with character limits and hashtag sets, **audio choices** (song name + link), shot list, where to upload with post links, script and notes |
 | 🗓️ **Planner** | Month calendar: drag shoots, publishes, tasks and brand deadlines to reschedule them · agenda view |
 | ✅ **Tasks** | Smart input (`Edit biryani reel !high #edit @fri`), grouped sections, animated checkboxes with confetti, per-type progress |
 | ✍️ **Script studio** | Rich-text editor (TipTap) with templates for cooking reels, recipe videos, travel vlogs and street-food tours · autosave · length meter · hook generator · outline · **teleprompter** (auto-scroll, speed, mirror mode, 3-2-1 countdown) |
@@ -20,9 +20,8 @@ Everything is stored privately in your browser (IndexedDB), so it works offline.
 | 🎧 **Audio library** | Store audio choices with source, mood, BPM, licence and trending flags · upload files and preview them with waveforms (wavesurfer.js) · see where each track is used |
 | 📸 **Media vault** | Drag-and-drop images and videos (stored as real files in the browser), save links (YouTube previews), lightbox, video player, storage meter, attach media to content |
 | 🗺️ **Trips** | Interactive map (Leaflet) — click to pin food stops, shoot spots and stays · place search · packing list with a creator-gear preset · budget and expenses |
-| 📈 **Analytics** | Views and interactions over time, platform ranking, engagement mix, best day to post, cooking vs travel comparison, follower growth, top-content table, auto-generated insights · every chart has a **table view** · optional **YouTube auto-sync** |
 | 🤝 **Collabs** | Brand-deal pipeline (pitched → paid), earnings tiles, monthly earnings chart, confetti when a deal is paid |
-| 🔔 **Updates** | Send a daily digest, weekly report, deadline alert or custom message by **WhatsApp / SMS / email** · scheduled morning digest and deadline alerts (server) · browser reminders · **quick-send links that work without any server** |
+| 🔔 **Updates** | Send a daily digest, deadline alert or custom message by **WhatsApp / SMS / email** · scheduled morning digest and deadline alerts (server) · browser reminders · **quick-send links that work without any server** |
 | ⚙️ **Settings** | Profile, light/dark/system theme, 4 accent palettes, integrations, **backup / restore**, reset with demo data |
 | ⌨️ Extras | `Ctrl/⌘ + K` command palette, onboarding with demo data, installable (web manifest), responsive down to phones |
 
@@ -160,7 +159,7 @@ The studio uses these automatically. It saves every change on the device first, 
 | `cmdk` | Command palette |
 | `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities` | Drag and drop (pipeline, planner) |
 | `@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-placeholder`, `@tiptap/extension-highlight`, `@tiptap/extension-underline` | Script editor |
-| `recharts` | Analytics charts |
+| `recharts` | Collabs earnings chart |
 | `wavesurfer.js` | Audio waveforms |
 | `react-dropzone` | File uploads |
 | `yet-another-react-lightbox` | Image and video lightbox |
@@ -175,7 +174,7 @@ The studio uses these automatically. It saves every change on the device first, 
 | `concurrently` | Run web and server together |
 | **server:** `express`, `cors`, `dotenv`, `nodemailer`, `twilio`, `node-cron`, `mongodb` | Notification API, email, SMS/WhatsApp, scheduling, MongoDB storage |
 
-External services, used only when you trigger them: OpenStreetMap / CARTO map tiles and Nominatim place search (Trips), `img.youtube.com` thumbnails for saved YouTube links, the YouTube Data API (if you add a key), and Twilio / your SMTP provider (server).
+External services, used only when you trigger them: OpenStreetMap / CARTO map tiles and Nominatim place search (Trips), `img.youtube.com` thumbnails for saved YouTube links, and Twilio / your SMTP provider (server).
 
 ---
 
@@ -185,18 +184,18 @@ External services, used only when you trigger them: OpenStreetMap / CARTO map ti
 ├─ index.html, vite.config.ts, tailwind.config.js, tsconfig.json, render.yaml
 ├─ src/
 │  ├─ main.tsx, App.tsx, index.css
-│  ├─ lib/            types, db (Dexie), constants, actions, analytics, notify,
-│  │                  templates (scripts, hooks, captions), seed (demo data), backup, youtube
+│  ├─ lib/            types, db (Dexie), constants, actions, auth, sync, notify,
+│  │                  templates (scripts, hooks, captions), seed (demo data), backup
 │  ├─ store/ui.ts     Zustand UI store
 │  ├─ components/
 │  │  ├─ ui/          buttons, cards, inputs, modal/drawer/menu, animated pieces
 │  │  ├─ layout/      app shell, sidebar, topbar, command palette, quick add, onboarding
-│  │  ├─ content/     content card + detail drawer (and its tabs)
+│  │  ├─ content/     video card, video page drawer and its sections
 │  │  ├─ charts/      stat tiles, chart kit (validated colour palette, table views)
 │  │  ├─ scripts/     TipTap editor, teleprompter
 │  │  ├─ audio/ media/ trips/
-│  └─ pages/          Dashboard, Pipeline, Planner, Tasks, Scripts, Ideas, AudioLibrary,
-│                     MediaVault, Trips, Analytics, Collabs, Updates, Settings
+│  └─ pages/          Dashboard (My videos), Login, Pipeline, Planner, Tasks, Scripts, Ideas,
+│                     AudioLibrary, MediaVault, Trips, Collabs, Updates, Settings
 └─ server/            index.js + lib/ (channels, scheduler, store: MongoDB) — optional
 ```
 
@@ -207,7 +206,7 @@ External services, used only when you trigger them: OpenStreetMap / CARTO map ti
 - Your studio is saved on this device (IndexedDB) and in your account on the server, so it follows you between your phone and computer once you sign in. The first device you sign in on uploads its data; other devices download it.
 - Uploaded image, video and audio files stay on the device that added them. Use **Settings → Export backup** (with files) to move them, and to keep a copy of everything.
 - In Media vault, click **"Protect my files from auto-cleanup"** to request persistent storage.
-- The YouTube API key and server key are stored only in your browser.
+- The server URL and server key are stored only in your browser.
 
 ## 🌍 Deploying (optional)
 

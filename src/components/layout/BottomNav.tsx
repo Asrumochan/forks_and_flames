@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import { Clapperboard, LayoutDashboard, Lightbulb, ListTodo, MoreHorizontal, Plus } from 'lucide-react';
+import { ChefHat, Clapperboard, Lightbulb, ListTodo, MoreHorizontal, Plus } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTasks } from '../../lib/hooks';
 import { cn, todayStr } from '../../lib/utils';
@@ -7,7 +7,7 @@ import { useUI } from '../../store/ui';
 import { Menu, MenuItem, MenuLabel } from '../ui/overlays';
 
 const TABS = [
-  { to: '/', label: 'Home', icon: LayoutDashboard },
+  { to: '/', label: 'Videos', icon: ChefHat },
   { to: '/pipeline', label: 'Pipeline', icon: Clapperboard },
   { to: '/tasks', label: 'Tasks', icon: ListTodo },
 ];
@@ -71,8 +71,8 @@ export default function BottomNav() {
           }
         >
           <MenuLabel>Create</MenuLabel>
-          <MenuItem icon={<Clapperboard />} onSelect={() => openQuickAdd('content')}>
-            New content
+          <MenuItem icon={<ChefHat />} onSelect={() => openQuickAdd('content')}>
+            New video
           </MenuItem>
           <MenuItem icon={<ListTodo />} onSelect={() => openQuickAdd('task')}>
             New task
