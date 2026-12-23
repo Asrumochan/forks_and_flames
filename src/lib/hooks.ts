@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './auth';
 import { DEFAULT_STAGES, STAGE_COLORS } from './constants';
 import { db, defaultSettings } from './db';
@@ -87,14 +87,38 @@ export function releaseBlobUrl(key: string) {
 }
 
 // ───────────────────────── Misc hooks ─────────────────────────
+/**
+ * Calls `fn` once calls stop for `delay` ms. A call still waiting runs right away when the component unmounts
+ * or the app goes to the background, so the last edit is never dropped.
+ */
 export function useDebouncedCallback<A extends unknown[]>(fn: (...args: A) => void, delay = 500) {
   const fnRef = useRef(fn);
   const timer = useRef<number>();
+  const waiting = useRef<A | null>(null);
   fnRef.current = fn;
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  return (...args: A) => {
+
+  const runNow = useCallback(() => {
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => fnRef.current(...args), delay);
+    const args = waiting.current;
+    waiting.current = null;
+    if (args) fnRef.current(...args);
+  }, []);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') runNow();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      runNow();
+    };
+  }, [runNow]);
+
+  return (...args: A) => {
+    waiting.current = args;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(runNow, delay);
   };
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from '../../lib/utils';
 
 /**
@@ -22,21 +22,26 @@ function useDraft(value: string, onCommit: (v: string) => void, delay = 450) {
     }
   }, [value]);
 
-  useEffect(
-    () => () => {
-      window.clearTimeout(timer.current);
-      if (dirty.current) commitRef.current(draftRef.current);
-    },
-    [],
-  );
-
-  const commit = () => {
+  const commit = useCallback(() => {
     window.clearTimeout(timer.current);
     if (dirty.current) {
       dirty.current = false;
       commitRef.current(draftRef.current);
     }
-  };
+  }, []);
+
+  // Save what's typed when the field goes away, and when the app is sent to the background
+  // (a phone may close it from there without the field ever losing focus).
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') commit();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      commit();
+    };
+  }, [commit]);
 
   return {
     value: draft,

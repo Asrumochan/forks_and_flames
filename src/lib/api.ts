@@ -16,12 +16,19 @@ async function request(
   body?: BodyInit,
   headers: Record<string, string> = {},
   timeoutMs = REQUEST_TIMEOUT_MS,
+  keepalive = false,
 ): Promise<Response> {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/api${path}`, { method, body, signal: ctrl.signal, headers: { ...authHeaders(), ...headers } });
+    res = await fetch(`${API_BASE}/api${path}`, {
+      method,
+      body,
+      keepalive,
+      signal: ctrl.signal,
+      headers: { ...authHeaders(), ...headers },
+    });
   } catch (err) {
     throw new ApiError(
       (err as Error).name === 'AbortError' ? 'The server took too long to answer.' : "Can't reach the server. Check your connection.",
@@ -37,10 +44,15 @@ async function request(
   return res;
 }
 
-/** JSON request to the studio API (e.g. api('GET', '/data')). */
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+/**
+ * JSON request to the studio API (e.g. api('GET', '/data')). `keepalive` lets a small request (under ~60 KB)
+ * finish even if the phone freezes or closes the app right after it's sent.
+ */
+export async function api<T>(method: string, path: string, body?: unknown, options: { keepalive?: boolean } = {}): Promise<T> {
   const json = body !== undefined;
-  const res = await request(method, path, json ? JSON.stringify(body) : undefined, json ? { 'Content-Type': 'application/json' } : {});
+  const text = json ? JSON.stringify(body) : undefined;
+  const keepalive = Boolean(options.keepalive && (text?.length ?? 0) < 60_000);
+  const res = await request(method, path, text, json ? { 'Content-Type': 'application/json' } : {}, REQUEST_TIMEOUT_MS, keepalive);
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 

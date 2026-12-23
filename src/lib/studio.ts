@@ -11,6 +11,7 @@ import {
   idsWrittenSince,
   onChangesSaved,
   remoteName,
+  restoreUnsavedChanges,
   trackFetch,
   unsavedIds,
   useSyncStatus,
@@ -42,6 +43,8 @@ export function loadStudio(): Promise<void> {
     loading = (async () => {
       await migrateLegacyData();
       await trackFetch(() => pullAll(), true);
+      // Changes the phone closed the app on before they reached the server go out now.
+      restoreUnsavedChanges();
       await ensurePipeline();
       loaded = true;
     })().finally(() => {
@@ -118,7 +121,8 @@ if (typeof window !== 'undefined') {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void syncNow(true);
-    else void flush();
+    // Going to the background: send everything in one go, after open text fields have handed over their typing.
+    else queueMicrotask(() => void flush());
   });
   window.addEventListener('online', () => void syncNow(true));
   window.addEventListener('beforeunload', (event) => {

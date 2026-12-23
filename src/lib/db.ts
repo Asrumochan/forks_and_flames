@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import { ApiError, api, deleteFile, uploadFile } from './api';
+import { useAuth } from './auth';
 import { uploadProblem } from './config';
 import type {
   AppSettings,
@@ -23,7 +24,8 @@ import { nowISO } from './utils';
  */
 
 export type Row = { id: string };
-type Op = { table: string; id: string; row?: Row };
+/** One unsaved change; `at` is when it was made (ms). */
+type Op = { table: string; id: string; row?: Row; at?: number };
 
 // The videos table keeps its original name in the app; on the server it's the `videos` collection.
 const REMOTE_NAMES: Record<string, string> = { contents: 'videos' };
@@ -137,10 +139,71 @@ export function onChangesSaved(listener: () => void): () => void {
   };
 }
 
+// ───────────────────────── Unsaved changes survive the app closing ─────────────────────────
+// Phones freeze or close a backgrounded app without warning. Until the server confirms a change, it's also kept
+// in localStorage (only the waiting changes, never the whole studio) and sent again the next time the app opens.
+const UNSAVED_KEY = 'ff-unsaved';
+/** Older waiting changes are dropped rather than replayed over a week of edits made elsewhere. */
+const UNSAVED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const unsavedKey = () => {
+  const userId = useAuth.getState().user?.id;
+  return userId ? `${UNSAVED_KEY}:${userId}` : null;
+};
+
+let backupQueued = false;
+
+function backUpPending() {
+  if (backupQueued) return;
+  backupQueued = true;
+  queueMicrotask(() => {
+    backupQueued = false;
+    const key = unsavedKey();
+    if (!key) return; // signed out: keep the copy, it's sent after the next sign-in
+    try {
+      if (pending.size) localStorage.setItem(key, JSON.stringify([...pending.values()]));
+      else localStorage.removeItem(key);
+    } catch {
+      /* storage full or blocked: changes still save normally while the app stays open */
+    }
+  });
+}
+
+/**
+ * Re-applies changes that were still waiting to be saved when the app last closed (call after loading the
+ * server's data). A row changed elsewhere since then (newer `updatedAt` on the server) keeps the server's copy.
+ */
+export function restoreUnsavedChanges(): number {
+  const key = unsavedKey();
+  if (!key) return 0;
+  let ops: Op[] = [];
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+    if (Array.isArray(parsed)) ops = parsed as Op[];
+  } catch {
+    /* unreadable: nothing to restore */
+  }
+  let restored = 0;
+  for (const op of ops) {
+    const table = tableByName(op.table);
+    if (!table || typeof op.id !== 'string' || !op.at || Date.now() - op.at > UNSAVED_MAX_AGE_MS) continue;
+    const onServer = table.peek(op.id) as unknown as { updatedAt?: unknown } | undefined;
+    const serverTime = typeof onServer?.updatedAt === 'string' ? Date.parse(onServer.updatedAt) : NaN;
+    if (serverTime > op.at) continue;
+    if (op.row) void table.put(op.row);
+    else void table.delete(op.id);
+    restored += 1;
+  }
+  if (!restored) localStorage.removeItem(key);
+  else toast.success(`Saved ${restored} change${restored === 1 ? '' : 's'} from your last visit ✅`);
+  return restored;
+}
+
 function queueOp(op: Op) {
   const key = `${op.table}/${op.id}`;
-  pending.set(key, op);
+  pending.set(key, { ...op, at: Date.now() });
   writtenAt.set(key, ++writeSeq);
+  backUpPending();
   scheduleFlush();
 }
 
@@ -170,14 +233,18 @@ async function sendPending() {
   for (const [table, ops] of byTable) {
     for (let i = 0; i < ops.length; i += BATCH_SIZE) {
       const batch = ops.slice(i, i + BATCH_SIZE);
-      await api('POST', `/${remoteName(table)}/bulk`, {
-        put: batch.filter((o) => o.row).map((o) => o.row),
-        delete: batch.filter((o) => !o.row).map((o) => o.id),
-      });
+      await api(
+        'POST',
+        `/${remoteName(table)}/bulk`,
+        { put: batch.filter((o) => o.row).map((o) => o.row), delete: batch.filter((o) => !o.row).map((o) => o.id) },
+        // In the background a phone may freeze the app any moment: let the request finish without it.
+        { keepalive: typeof document !== 'undefined' && document.visibilityState === 'hidden' },
+      );
       for (const op of batch) {
         const key = `${op.table}/${op.id}`;
         if (pending.get(key) === op) pending.delete(key);
       }
+      backUpPending();
     }
   }
   // Rows first, so the server never gets a file for a row it doesn't have yet.
