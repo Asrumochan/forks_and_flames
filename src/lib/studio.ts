@@ -30,6 +30,8 @@ const SAFETY_CHECK_MS = 5 * 60_000;
 const RETRY_EVERY_MS = 20_000;
 /** The server sends a heartbeat every 25 s; a live connection silent for longer than this is dead. */
 const LIVE_SILENT_MS = 35_000;
+/** After a save, wait a little before fetching; this coalesces quick edits into one refresh. */
+const POST_SAVE_REFRESH_MS = 4_000;
 
 let loaded = false;
 let loading: Promise<void> | null = null;
@@ -83,12 +85,25 @@ let fetchStarted = false;
 let queued: Promise<boolean> | null = null;
 let queuedQuiet = true;
 
+let saveRefresh: number | undefined;
+
+function queuePostSaveSync() {
+  // With the live stream open, this device gets remote edits instantly; no extra fetch needed after each save.
+  if (typeof window === 'undefined' || useSyncStatus.getState().live || document.visibilityState !== 'visible') return;
+  window.clearTimeout(saveRefresh);
+  saveRefresh = window.setTimeout(() => {
+    saveRefresh = undefined;
+    void syncNow(true);
+  }, POST_SAVE_REFRESH_MS);
+}
+
 async function runSync(quiet: boolean): Promise<boolean> {
   fetchStarted = false;
   // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
   const since = currentWriteSeq();
   try {
     if (!(await flush())) return false;
+    if (quiet && useSyncStatus.getState().live) return true;
     fetchStarted = true;
     await trackFetch(() => pullAll(since), quiet);
     return true;
@@ -102,7 +117,7 @@ async function runSync(quiet: boolean): Promise<boolean> {
 
 /**
  * Saves this device's changes, then fetches the latest data (so edits from other devices show up).
- * Resolves true when everything is in sync. `quiet` runs (the automatic ones) don't show "Syncing…".
+ * Resolves true when everything is in sync. `quiet` runs (the automatic ones) don't show "Syncing...".
  * `fresh` guarantees a run that starts from now (coming back to the app, when a running one may be stuck).
  */
 export function syncNow(quiet = false, fresh = false): Promise<boolean> {
@@ -121,8 +136,8 @@ export function syncNow(quiet = false, fresh = false): Promise<boolean> {
   return queued;
 }
 
-// Every update syncs: once a change has been saved, fetch the latest data too.
-onChangesSaved(() => void syncNow());
+// Every update syncs, but quick bursts are coalesced into one background refresh.
+onChangesSaved(() => queuePostSaveSync());
 
 // ───────────────────────── Live updates from the account's other devices ─────────────────────────
 type LiveEvent =
@@ -202,7 +217,7 @@ function startLive() {
       setLive(false);
       if (ctrl.signal.aborted) return;
       liveFailures += 1;
-      // A server without live updates answers 404: check back rarely. Otherwise retry after 2 s, 4 s, … up to 30 s.
+      // A server without live updates answers 404: check back rarely. Otherwise retry after 2 s, 4 s, ... up to 30 s.
       const delay = err?.status === 404 ? 5 * 60_000 : Math.min(30_000, 2_000 * 2 ** Math.min(liveFailures - 1, 4));
       liveRetry = window.setTimeout(startLive, delay);
     });
@@ -231,6 +246,8 @@ function reviveLive(now = false) {
  * fetch whatever changed while it was away.
  */
 function onResume() {
+  window.clearTimeout(saveRefresh);
+  saveRefresh = undefined;
   abortStaleRequests();
   reviveLive(true);
   void syncNow(true, true);
@@ -238,6 +255,8 @@ function onResume() {
 
 /** Clears the studio from memory (signing out). */
 export function resetStudio() {
+  window.clearTimeout(saveRefresh);
+  saveRefresh = undefined;
   stopLive();
   loaded = false;
   lastServerTime = null;
