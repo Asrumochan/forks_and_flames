@@ -163,8 +163,33 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+  .title-marquee-wrap {
+    overflow: hidden;
+    white-space: nowrap;
+    mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+  }
+  .title-marquee {
+    display: inline-flex;
+    min-width: 100%;
+    animation: title-marquee 12s linear infinite;
+  }
+  .title-marquee > span {
+    padding-right: 2rem;
+  }
+  .title-marquee-wrap:hover .title-marquee {
+    animation-play-state: paused;
+  }
   .mask-fade-b {
     mask-image: linear-gradient(to bottom, black 85%, transparent);
+  }
+}
+
+@keyframes title-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
   }
 }
 
@@ -294,6 +319,9 @@
   .animate-float,
   .animate-gradient-x,
   .animate-wiggle {
+    animation: none !important;
+  }
+  .title-marquee {
     animation: none !important;
   }
   html {

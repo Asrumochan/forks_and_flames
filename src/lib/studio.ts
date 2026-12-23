@@ -39,6 +39,7 @@ type DataResponse = Record<string, unknown> & {
   changes?: Record<string, Row[]>;
   deleted?: Record<string, string[]>;
 };
+type CollectionResponse = { rows: Row[]; _meta?: { serverTime?: number; collection?: string } };
 
 /** Server time of the data in memory: the next fetch asks only for what changed after it. */
 let lastServerTime: number | null = null;
@@ -48,15 +49,34 @@ let lastServerTime: number | null = null;
  * first time. Changes made on this device after `since` stay as they are on screen.
  */
 async function pullAll(since = currentWriteSeq()) {
-  const data = await api<DataResponse>('GET', lastServerTime ? `/data?since=${lastServerTime}` : '/data');
-  const meta = data._meta;
+  const data = lastServerTime
+    ? await api<DataResponse>('GET', `/data?since=${lastServerTime}`)
+    : null;
+  const meta = data?._meta;
+  let fullRows: Record<string, Row[]> | null = null;
+  const fullFetch = !lastServerTime;
+  if (fullFetch) {
+    const responses = await Promise.all(
+      db.tables.map(async (table) => {
+        const name = remoteName(table.name);
+        const payload = await api<Row[] | CollectionResponse>('GET', `/${name}?withMeta=1`);
+        if (Array.isArray(payload)) return [name, payload, null] as const;
+        return [name, payload.rows, payload._meta?.serverTime ?? null] as const;
+      }),
+    );
+    fullRows = Object.fromEntries(responses.map(([name, rows]) => [name, rows]));
+    const knownTimes = responses.map(([, , t]) => t).filter((t): t is number => Number.isFinite(t));
+    if (knownTimes.length) lastServerTime = Math.max(...knownTimes);
+  }
   for (const table of db.tables) {
     const name = remoteName(table.name);
     const keep = new Set([...unsavedIds(table.name), ...idsWrittenSince(table.name, since)]);
-    if (!meta || meta.full) table.load((data[name] as Row[] | undefined) ?? [], [...keep]);
+    if (fullFetch) table.load((fullRows?.[name] as Row[] | undefined) ?? [], [...keep]);
+    else if (!meta || meta.full) table.load((data?.[name] as Row[] | undefined) ?? [], [...keep]);
     else table.applyRemote(data.changes?.[name] ?? [], data.deleted?.[name] ?? [], keep);
   }
-  lastServerTime = meta?.serverTime ?? null; // a server without `_meta` always sends everything
+  if (meta?.serverTime) lastServerTime = meta.serverTime;
+  else if (!lastServerTime) lastServerTime = null; // a server without `_meta` always sends everything
   forgetWritesUpTo(since);
 }
 

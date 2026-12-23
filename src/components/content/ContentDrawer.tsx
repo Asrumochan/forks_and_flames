@@ -29,6 +29,11 @@ import {
   TodoSection,
 } from './VideoSections';
 
+const coverThumb = (url?: string) =>
+  url && url.includes('res.cloudinary.com/') && url.includes('/image/upload/')
+    ? url.replace('/image/upload/', '/image/upload/c_fill,w_1400,h_700,q_auto,f_auto/')
+    : url;
+
 export default function ContentDrawer() {
   const id = useUI((s) => s.contentId);
   const close = useUI((s) => s.closeContent);
@@ -107,6 +112,7 @@ function ContentDetail({ item, onClose }: { item: ContentItem; onClose: () => vo
   const save = (changes: Partial<ContentItem>) => updateContent(item.id, changes);
   const tasks = useLiveQuery(() => db.tasks.where('contentId').equals(item.id).toArray(), [item.id], [] as Task[]);
   const progress = videoProgress(item, tasks);
+  const bg = coverThumb(item.coverUrl);
 
   const duplicate = async () => {
     const { id: _id, createdAt: _c, updatedAt: _u, publishedAt: _p, ...rest } = item;
@@ -129,9 +135,16 @@ function ContentDetail({ item, onClose }: { item: ContentItem; onClose: () => vo
     <div className="flex h-full min-h-0 flex-col">
       {/* Header */}
       <div className={cn('relative shrink-0 overflow-hidden bg-gradient-to-br px-5 pb-5 pt-5 sm:rounded-tl-[2rem] sm:px-7', CATEGORY_MAP[item.category].gradient)}>
-        <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 rotate-12 select-none text-[150px] opacity-20">
-          {item.emoji}
-        </div>
+        {bg ? (
+          <>
+            <img src={bg} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35" />
+            <div className="pointer-events-none absolute inset-0 bg-white/55 dark:bg-espresso-950/45" />
+          </>
+        ) : (
+          <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 rotate-12 select-none text-[150px] opacity-20">
+            {item.emoji}
+          </div>
+        )}
         <div className="relative flex items-start gap-4">
           <Menu
             align="start"
@@ -139,9 +152,9 @@ function ContentDetail({ item, onClose }: { item: ContentItem; onClose: () => vo
               <button
                 type="button"
                 title="Change emoji"
-                className="grid h-14 w-14 shrink-0 place-items-center rounded-3xl bg-white/80 text-3xl shadow-soft transition hover:scale-105 hover:rotate-[-4deg] dark:bg-white/10 sm:h-16 sm:w-16 sm:text-4xl"
+                className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-3xl bg-white/80 text-3xl shadow-soft transition hover:scale-105 hover:rotate-[-4deg] dark:bg-white/10 sm:h-16 sm:w-16 sm:text-4xl"
               >
-                {item.emoji}
+                {item.coverUrl ? <img src={coverThumb(item.coverUrl)} alt="" className="h-full w-full object-cover" /> : item.emoji}
               </button>
             }
           >

@@ -243,7 +243,11 @@ const afterDelete = async (req, ids) => {
 };
 
 collection.get('/', wrap(async (req, res) => {
-  sendJson(req, res, await req.collection.find(live(req.userId), ROW_FIELDS).toArray());
+  const rows = await req.collection.find(live(req.userId), ROW_FIELDS).toArray();
+  if (String(req.query.withMeta || '') === '1') {
+    return sendJson(req, res, { rows, _meta: { serverTime: Date.now(), collection: req.collectionName } });
+  }
+  sendJson(req, res, rows);
 }));
 
 /** Batch changes for one collection: { put: [row…], delete: [id…] } (older apps; new ones use POST /changes). */

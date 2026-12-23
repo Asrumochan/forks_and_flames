@@ -135,6 +135,7 @@ All data and file routes need a signed-in account (`Authorization: Bearer <token
 | `GET /api/data` | Every collection at once: `{ "videos": [...], "tasks": [...], ... }` |
 | `PUT /api/data` | Replaces the listed collections with the rows sent |
 | `GET /api/:collection` | All rows in a collection, e.g. `/api/videos`, `/api/pipeline` |
+| `GET /api/:collection?withMeta=1` | Same rows, plus `_meta.serverTime` (used by the app when loading each collection endpoint directly) |
 | `GET /api/:collection/:id` | One row (`404` if missing) |
 | `POST /api/:collection` | Adds a row; the body needs an `id` (`409` if it exists) |
 | `PUT /api/:collection/:id` | Creates or replaces a row |

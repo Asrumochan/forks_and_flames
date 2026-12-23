@@ -17,6 +17,10 @@ import { useUI } from '../store/ui';
 type Filter = 'active' | 'done' | 'all';
 /** Position of each stage id in the pipeline (stages can be reordered). */
 type StageOrder = Map<string, number>;
+const coverThumb = (url?: string) =>
+  url && url.includes('res.cloudinary.com/') && url.includes('/image/upload/')
+    ? url.replace('/image/upload/', '/image/upload/c_fill,w_1000,h_600,q_auto,f_auto/')
+    : url;
 
 /** The date that matters next: the shoot date until it's shot, then the publish date. */
 function nextDate(item: ContentItem, order: StageOrder): { date?: string; label: string } {
@@ -33,6 +37,8 @@ function VideoRow({ item, tasks, order }: { item: ContentItem; tasks: Task[]; or
   const uploaded = item.stage === 'published';
   const next = tasks.filter((t) => !t.done).sort((a, b) => a.order - b.order)[0];
   const date = nextDate(item, order);
+  const longTitle = item.title.length > 32;
+  const bg = coverThumb(item.coverUrl);
   const onPickCover = async (file?: File) => {
     if (!file) return;
     const problem = uploadProblem(file);
@@ -57,12 +63,27 @@ function VideoRow({ item, tasks, order }: { item: ContentItem; tasks: Task[]; or
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
       <div
-        className="flex w-full items-center gap-3 rounded-3xl bg-white/70 p-3 text-left ring-1 ring-stone-200/70 transition hover:bg-white active:scale-[0.99] dark:bg-white/[0.04] dark:ring-white/10 dark:hover:bg-white/[0.07] sm:p-4"
+        className="relative flex w-full items-center gap-3 overflow-hidden rounded-3xl bg-white/70 p-3 text-left ring-1 ring-stone-200/70 transition hover:bg-white active:scale-[0.99] dark:bg-white/[0.04] dark:ring-white/10 dark:hover:bg-white/[0.07] sm:p-4"
       >
-        <button type="button" onClick={() => openContent(item.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        {!!bg && (
+          <>
+            <img src={bg} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.18] dark:opacity-[0.22]" />
+            <div className="pointer-events-none absolute inset-0 bg-white/60 dark:bg-espresso-950/45" />
+          </>
+        )}
+        <button type="button" onClick={() => openContent(item.id)} className="relative z-10 flex min-w-0 flex-1 items-center gap-3 text-left">
           <ContentThumb emoji={item.emoji} coverUrl={item.coverUrl} category={item.category} />
           <div className="min-w-0 flex-1">
-            <p className={cn('truncate font-semibold', uploaded && 'text-stone-500 dark:text-stone-400')}>{item.title}</p>
+            {longTitle ? (
+              <div className="title-marquee-wrap">
+                <div className={cn('title-marquee font-semibold', uploaded && 'text-stone-500 dark:text-stone-400')}>
+                  <span>{item.title}</span>
+                  <span aria-hidden>{item.title}</span>
+                </div>
+              </div>
+            ) : (
+              <p className={cn('truncate font-semibold', uploaded && 'text-stone-500 dark:text-stone-400')}>{item.title}</p>
+            )}
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <StagePill stage={item.stage} />
               {!uploaded && <DateChip date={date.date} prefix={date.label} />}
@@ -78,7 +99,7 @@ function VideoRow({ item, tasks, order }: { item: ContentItem; tasks: Task[]; or
             {!uploaded && next && <p className="muted mt-1.5 truncate text-xs">Next: {next.title}</p>}
           </div>
         </button>
-        <div className="flex items-center gap-1">
+        <div className="relative z-10 flex items-center gap-1">
           <button
             type="button"
             className="focus-ring grid h-8 w-8 place-items-center rounded-lg text-stone-500 transition hover:bg-stone-900/5 hover:text-brand dark:text-stone-300 dark:hover:bg-white/10"
