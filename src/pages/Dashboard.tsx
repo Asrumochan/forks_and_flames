@@ -88,10 +88,10 @@ export default function Dashboard() {
     <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
       {/* ───────── Hero ───────── */}
       <div className="grid gap-6 xl:grid-cols-3">
-        <motion.section variants={fadeUp} className="glass relative overflow-hidden rounded-[2rem] p-6 sm:p-8 xl:col-span-2">
+        <motion.section variants={fadeUp} className="glass relative overflow-hidden rounded-[1.75rem] p-5 sm:p-8 xl:col-span-2">
           <div className="relative max-w-xl">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand">{format(new Date(), 'EEEE · d MMMM')}</p>
-            <h1 className="mt-2 font-display text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">
+            <h1 className="mt-2 font-display text-3xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">
               {greeting()}, <span className="text-gradient">{settings.creatorName}</span>
             </h1>
             <p className="muted mt-3 text-[15px]">

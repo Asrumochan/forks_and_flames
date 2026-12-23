@@ -35,19 +35,19 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        {/* The overlay doubles as the centering container — no transform tricks needed. */}
-        <Dialog.Overlay className="scrollbar-thin fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-stone-950/40 p-4 backdrop-blur-sm duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+        {/* The overlay doubles as the positioning container: a bottom sheet on phones, centred from sm up. */}
+        <Dialog.Overlay className="scrollbar-thin fixed inset-0 z-50 grid items-end overflow-y-auto bg-stone-950/40 backdrop-blur-sm duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 sm:place-items-center sm:p-4">
           <Dialog.Content
             aria-describedby={undefined}
             className={cn(
-              'glass-strong relative flex max-h-[92vh] w-full flex-col rounded-[1.75rem] duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-4',
+              'glass-strong relative mx-auto flex max-h-[92dvh] w-full flex-col rounded-t-[1.75rem] pb-[env(safe-area-inset-bottom)] duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-8 sm:rounded-[1.75rem] sm:pb-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95 sm:data-[state=open]:slide-in-from-bottom-4',
               MODAL_SIZES[size],
               className,
             )}
           >
-            <div className="flex items-start justify-between gap-4 px-6 pt-6">
+            <div className="flex items-start justify-between gap-4 px-5 pt-5 sm:px-6 sm:pt-6">
               <div className="min-w-0">
-                <Dialog.Title className="font-display text-2xl font-semibold tracking-tight">{title}</Dialog.Title>
+                <Dialog.Title className="font-display text-xl font-semibold tracking-tight sm:text-2xl">{title}</Dialog.Title>
                 {description && <Dialog.Description className="muted mt-1 text-sm">{description}</Dialog.Description>}
               </div>
               <Dialog.Close asChild>
@@ -56,8 +56,8 @@ export function Modal({
                 </Button>
               </Dialog.Close>
             </div>
-            <div className="scrollbar-thin flex-1 overflow-y-auto px-6 py-5">{children}</div>
-            {footer && <div className="hairline flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">{footer}</div>}
+            <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">{children}</div>
+            {footer && <div className="hairline flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3 sm:px-6 sm:py-4">{footer}</div>}
           </Dialog.Content>
         </Dialog.Overlay>
       </Dialog.Portal>

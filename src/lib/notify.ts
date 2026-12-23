@@ -3,6 +3,7 @@ import { COLLAB_STATUS_MAP, STAGE_MAP } from './constants';
 import type { AppSettings, Channel, Collab, ContentItem, Contacts, Task } from './types';
 import { daysUntil, formatCount, friendlyDate, todayStr } from './utils';
 import type { Totals } from './analytics';
+import { authHeaders } from './auth';
 
 export interface ServerHealth {
   online: boolean;
@@ -17,7 +18,10 @@ export interface SendResult {
   error?: string;
 }
 
-export const apiBase = (s: Pick<AppSettings, 'serverUrl'>) => (s.serverUrl || '').replace(/\/+$/, '');
+// The live site talks to the Render API unless Settings points somewhere else; locally, '' goes through the Vite /api proxy.
+const DEFAULT_API = import.meta.env.PROD ? 'https://cook-api-atci.onrender.com' : '';
+
+export const apiBase = (s: Pick<AppSettings, 'serverUrl'>) => (s.serverUrl || DEFAULT_API).replace(/\/+$/, '');
 
 export interface ServerConfig {
   base: string;
@@ -33,7 +37,7 @@ async function fetchJSON<T>(url: string, init: RequestInit = {}, timeoutMs = 800
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders() };
     if (key) headers['x-api-key'] = key;
     const res = await fetch(url, { ...init, signal: ctrl.signal, headers });
     const body = (await res.json().catch(() => ({}))) as T & { error?: string };

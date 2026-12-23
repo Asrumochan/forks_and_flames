@@ -182,15 +182,15 @@ export default function Settings() {
         <Card className="pb-5">
           <CardHeader title="Integrations" subtitle="Notification server & YouTube stats" icon={<KeyRound className="h-4 w-4" />} />
           <div className="space-y-4 px-5 pt-4">
-            <Field label="Notification server URL" hint="Leave blank when running locally with npm run dev:all — requests go through the built-in /api proxy.">
+            <Field label="Notification server URL" hint="Leave blank to use the studio's own server (the /api proxy when running locally).">
               <div className="flex gap-2">
-                <DraftInput value={settings.serverUrl} onCommit={(v) => void saveSettings({ serverUrl: v.trim() })} placeholder="https://my-studio-server.onrender.com" />
+                <DraftInput value={settings.serverUrl} onCommit={(v) => void saveSettings({ serverUrl: v.trim() })} placeholder="https://cook-api-atci.onrender.com" />
                 <Button onClick={() => void testServer()} loading={busy === 'server'}>
                   Test
                 </Button>
               </div>
             </Field>
-            <Field label="Server key (optional)" hint="Only needed if you set API_KEY in server/.env — paste the same value here.">
+            <Field label="Server key (optional)" hint="Not needed while you're signed in. Only for API_KEY access without an account.">
               <DraftInput
                 value={settings.serverKey ?? ''}
                 onCommit={(v) => void saveSettings({ serverKey: v.trim() })}

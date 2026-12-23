@@ -1,8 +1,12 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import AppShell from './components/layout/AppShell';
+import AppShell, { useThemeController } from './components/layout/AppShell';
+import { fetchMe, useAuth } from './lib/auth';
+import { useSettings } from './lib/hooks';
+import { apiBase } from './lib/notify';
 import Dashboard from './pages/Dashboard';
+import Login from './pages/Login';
 
 // Heavier pages (charts, maps, rich-text, audio waveforms) load on demand.
 const Pipeline = lazy(() => import('./pages/Pipeline'));
@@ -66,12 +70,39 @@ function AnimatedRoutes() {
 // '/' locally, '/<repo>/' on GitHub Pages (set by `vite build --base`).
 const ROUTER_BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '');
 
+/** Shows the login screen until there is a session; re-validates (and renews) a saved session on load. */
+function AuthGate() {
+  useThemeController();
+  const token = useAuth((s) => s.token);
+  const base = apiBase(useSettings());
+
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    fetchMe(base)
+      .then(({ token: fresh, user }) => alive && useAuth.getState().signIn(fresh ?? token, user))
+      .catch((err: Error & { status?: number }) => {
+        // Only a rejected session signs you out; being offline or a sleeping server keeps you in.
+        if (alive && err.status === 401) useAuth.getState().signOut();
+      });
+    return () => {
+      alive = false;
+    };
+    // Validate once per session (and again if the server URL changes), not on every token refresh.
+  }, [base, !!token]);
+
+  if (!token) return <Login />;
+  return (
+    <AppShell>
+      <AnimatedRoutes />
+    </AppShell>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter basename={ROUTER_BASENAME}>
-      <AppShell>
-        <AnimatedRoutes />
-      </AppShell>
+      <AuthGate />
     </BrowserRouter>
   );
 }

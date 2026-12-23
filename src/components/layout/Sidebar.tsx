@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useAuth } from '../../lib/auth';
 import { useSettings, useTasks } from '../../lib/hooks';
 import { cn, todayStr } from '../../lib/utils';
 import { useUI } from '../../store/ui';
@@ -75,6 +76,8 @@ function SidebarContent({ collapsed, layoutId, onNavigate }: { collapsed?: boole
   const tasks = useTasks();
   const settings = useSettings();
   const toggleSidebar = useUI((s) => s.toggleSidebar);
+  const user = useAuth((s) => s.user);
+  const signOut = useAuth((s) => s.signOut);
 
   const urgent = useMemo(() => {
     const today = todayStr();
@@ -118,9 +121,18 @@ function SidebarContent({ collapsed, layoutId, onNavigate }: { collapsed?: boole
           {!collapsed && (
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate text-sm font-bold">{settings.creatorName}</p>
-              <p className="muted truncate text-[11px]">{settings.channelName}</p>
+              <p className="muted truncate text-[11px]">{user?.email ?? settings.channelName}</p>
             </div>
           )}
+          <button
+            type="button"
+            onClick={signOut}
+            title="Sign out"
+            className="focus-ring grid h-8 w-8 place-items-center rounded-lg text-stone-400 transition hover:bg-stone-900/5 hover:text-stone-700 dark:hover:bg-white/10 dark:hover:text-stone-200"
+            aria-label="Sign out"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
           {!onNavigate && (
             <button
               type="button"

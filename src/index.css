@@ -33,6 +33,7 @@
   body {
     @apply min-h-screen bg-cream-100 font-sans text-stone-800 antialiased dark:bg-espresso-950 dark:text-stone-100;
     font-feature-settings: 'ss01', 'cv11';
+    overscroll-behavior-y: none;
   }
   ::selection {
     background: rgb(var(--brand) / 0.25);
@@ -68,7 +69,8 @@
     @apply bg-gradient-to-br from-brand to-brand-2;
   }
   .input-base {
-    @apply w-full rounded-xl border border-stone-200/90 bg-white/80 px-3.5 py-2.5 text-sm text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-brand/60 focus:ring-4 focus:ring-brand/15 dark:border-white/10 dark:bg-white/[0.06] dark:text-stone-100 dark:placeholder:text-stone-500;
+    /* 16px on phones stops iOS Safari zooming in when a field is focused. */
+    @apply w-full rounded-xl border border-stone-200/90 bg-white/80 px-3.5 py-2.5 text-base text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-brand/60 focus:ring-4 focus:ring-brand/15 dark:border-white/10 dark:bg-white/[0.06] dark:text-stone-100 dark:placeholder:text-stone-500 sm:text-sm;
   }
   .label-base {
     @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400;

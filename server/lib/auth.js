@@ -7,7 +7,7 @@ import { Router } from 'express';
 import { getDb } from './store.js';
 
 const scrypt = promisify(scryptCallback);
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 365;
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
 const KEY_LENGTH = 64;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -238,5 +238,6 @@ authRouter.get('/me', wrap(async (req, res) => {
   if (!claims) return res.status(401).json({ error: 'Not signed in.' });
   const user = await findById(claims.sub);
   if (!user) return res.status(401).json({ error: 'This account no longer exists.' });
-  res.json({ user: publicUser(user) });
+  // A fresh token on every check keeps active users signed in indefinitely.
+  res.json({ token: signToken(user), user: publicUser(user) });
 }));
