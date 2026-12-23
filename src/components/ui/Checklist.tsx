@@ -64,7 +64,7 @@ export default function Checklist({
                 type="button"
                 aria-label={`Remove ${item.text}`}
                 onClick={() => onChange(items.filter((i) => i.id !== item.id))}
-                className="rounded-lg p-1 text-stone-400 opacity-0 transition hover:bg-rose-500/10 hover:text-rose-600 group-hover:opacity-100 focus:opacity-100"
+                className="reveal-on-hover rounded-lg p-2 text-stone-400 transition hover:bg-rose-500/10 hover:text-rose-600 sm:p-1"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

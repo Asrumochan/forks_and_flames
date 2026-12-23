@@ -263,7 +263,7 @@ function EditingView({ items }: { items: ContentItem[] }) {
                         title={s.label}
                         onClick={() => void updateContent(c.id, { editing: { ...c.editing, step: s.id, progress: s.progress } })}
                         className={cn(
-                          'focus-ring group flex flex-col items-center gap-1 rounded-xl py-1.5 transition-all hover:bg-stone-900/[0.04] dark:hover:bg-white/[0.05]',
+                          'focus-ring group flex min-h-10 flex-col items-center justify-center gap-1 rounded-xl py-1.5 transition-all hover:bg-stone-900/[0.04] dark:hover:bg-white/[0.05]',
                           si === idx && 'bg-brand/10 ring-1 ring-brand/30',
                         )}
                       >

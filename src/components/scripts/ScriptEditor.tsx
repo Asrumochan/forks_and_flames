@@ -33,7 +33,7 @@ function ToolButton({ onClick, active, label, children }: { onClick: () => void;
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={cn(
-        'grid h-8 w-8 place-items-center rounded-lg transition-colors',
+        'grid h-9 w-9 place-items-center rounded-lg transition-colors sm:h-8 sm:w-8',
         active ? 'bg-brand/15 text-brand' : 'text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-900 dark:text-stone-400 dark:hover:bg-white/10 dark:hover:text-white',
       )}
     >

@@ -33,7 +33,7 @@ export default function CommandPalette() {
   return (
     <Dialog.Root open={open} onOpenChange={setPalette}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[70] flex items-start justify-center bg-stone-950/40 p-4 pt-[10vh] backdrop-blur-sm duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+        <Dialog.Overlay className="fixed inset-0 z-[70] flex items-start justify-center bg-stone-950/40 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-sm duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 sm:p-4 sm:pt-[10vh]">
           <Dialog.Content
             aria-describedby={undefined}
             className="glass-strong w-full max-w-xl overflow-hidden rounded-3xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-top-2"
@@ -44,12 +44,12 @@ export default function CommandPalette() {
                 <Search className="h-4 w-4 shrink-0 text-stone-400" />
                 <Command.Input
                   autoFocus
-                  placeholder="Search content, tasks, scripts — or type a command…"
-                  className="h-14 flex-1 bg-transparent text-[15px] outline-none placeholder:text-stone-400"
+                  placeholder="Search content, tasks, scripts…"
+                  className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-stone-400 sm:text-[15px]"
                 />
-                <Kbd>Esc</Kbd>
+                <Kbd className="hidden sm:inline-flex">Esc</Kbd>
               </div>
-              <Command.List className="scrollbar-thin max-h-[60vh] overflow-y-auto p-2 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.18em] [&_[cmdk-group-heading]]:text-stone-400">
+              <Command.List className="scrollbar-thin max-h-[55dvh] overflow-y-auto p-2 sm:max-h-[60vh] [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.18em] [&_[cmdk-group-heading]]:text-stone-400">
                 <Command.Empty className="muted py-12 text-center text-sm">No matches — try another word 🍳</Command.Empty>
 
                 <Command.Group heading="Create">

@@ -35,7 +35,7 @@ export default function ContentCard({ item, tasks, overlay }: { item: ContentIte
               <button
                 type="button"
                 aria-label="Card actions"
-                className="-mr-1 -mt-1 rounded-lg p-1 text-stone-400 opacity-0 transition hover:bg-stone-900/5 hover:text-stone-700 group-hover:opacity-100 focus:opacity-100 dark:hover:bg-white/10"
+                className="reveal-on-hover -mr-1 -mt-1 rounded-lg p-2 text-stone-400 transition hover:bg-stone-900/5 hover:text-stone-700 dark:hover:bg-white/10 sm:p-1"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>

@@ -14,7 +14,7 @@ Everything is stored privately in your browser (IndexedDB), so it works offline.
 | 🎬 **Pipeline** | Drag-and-drop kanban (Idea → Scripting → Shooting → Editing → Ready → Published, confetti on publish) · **Editing desk** (rough cut → colour → sound → review → exported) · **Upload tracker** per platform (not started / scheduled / uploading / live / failed) |
 | 📄 **Content details** | Drawer with overview, shot list, editing status, script, attached audio and media, **recipe card** (turns into a caption in one click), per-platform upload status and links, caption with character limits and hashtag sets, stats |
 | 🗓️ **Planner** | Month calendar: drag shoots, publishes, tasks and brand deadlines to reschedule them · agenda view |
-| ✅ **Tasks** | Smart input (`Edit biryani reel !high #edit @fri`), grouped sections, animated checkboxes with confetti, per-type progress, **Pomodoro focus timer** |
+| ✅ **Tasks** | Smart input (`Edit biryani reel !high #edit @fri`), grouped sections, animated checkboxes with confetti, per-type progress |
 | ✍️ **Script studio** | Rich-text editor (TipTap) with templates for cooking reels, recipe videos, travel vlogs and street-food tours · autosave · length meter · hook generator · outline · **teleprompter** (auto-scroll, speed, mirror mode, 3-2-1 countdown) |
 | 💡 **Idea kitchen** | Sticky-note board with an excitement rating, hook & title generator, "Surprise me" picker, hashtag sets, one-click send to the pipeline |
 | 🎧 **Audio library** | Store audio choices with source, mood, BPM, licence and trending flags · upload files and preview them with waveforms (wavesurfer.js) · see where each track is used |

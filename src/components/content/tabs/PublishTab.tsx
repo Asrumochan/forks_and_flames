@@ -53,7 +53,7 @@ export default function PublishTab({ item, save }: TabProps) {
                       type="button"
                       onClick={() => setState(u, s.id)}
                       className={cn(
-                        'focus-ring rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition-all',
+                        'focus-ring rounded-full px-2.5 py-1.5 text-[11px] font-semibold ring-1 ring-inset transition-all sm:py-1',
                         u.state === s.id ? cn(s.chip, 'scale-105') : 'text-stone-500 ring-stone-200 hover:bg-stone-900/5 dark:ring-white/10 dark:hover:bg-white/5',
                       )}
                     >

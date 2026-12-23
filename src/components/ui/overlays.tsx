@@ -90,7 +90,7 @@ export function Drawer({
         <Dialog.Content
           aria-describedby={undefined}
           className={cn(
-            'glass-strong fixed inset-y-0 z-50 flex flex-col duration-300 ease-out data-[state=open]:animate-in data-[state=closed]:animate-out',
+            'glass-strong fixed inset-y-0 z-50 flex flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] duration-300 ease-out data-[state=open]:animate-in data-[state=closed]:animate-out',
             side === 'right'
               ? 'right-0 w-full data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:w-[min(760px,94vw)] sm:rounded-l-[2rem]'
               : 'left-0 w-[290px] rounded-r-[2rem] data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
@@ -155,7 +155,7 @@ export function MenuItem({
     <DM.Item
       onSelect={onSelect}
       className={cn(
-        'flex cursor-pointer select-none items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors data-[highlighted]:bg-stone-900/[0.06] dark:data-[highlighted]:bg-white/10',
+        'flex cursor-pointer select-none items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium outline-none transition-colors data-[highlighted]:bg-stone-900/[0.06] dark:data-[highlighted]:bg-white/10 sm:py-2',
         danger && 'text-rose-600 dark:text-rose-400',
       )}
     >

@@ -77,12 +77,12 @@ function StickyNote({ idea, index, highlight }: { idea: Idea; index: number; hig
       )}
       <div className="mt-4 flex items-center justify-between">
         <span className="text-[11px] opacity-60">{idea.promoted ? '✅ In pipeline' : timeAgo(idea.createdAt)}</span>
-        <div className="flex gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+        <div className="reveal-on-hover flex gap-1 transition">
           {!idea.promoted && (
             <button
               type="button"
               onClick={() => void promoteIdea(idea)}
-              className="inline-flex items-center gap-1 rounded-full bg-black/80 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-black dark:bg-white dark:text-black"
+              className="inline-flex items-center gap-1 rounded-full bg-black/80 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-black dark:bg-white dark:text-black sm:px-2.5 sm:py-1"
             >
               Pipeline <ArrowRight className="h-3 w-3" />
             </button>
@@ -91,7 +91,7 @@ function StickyNote({ idea, index, highlight }: { idea: Idea; index: number; hig
             type="button"
             aria-label="Delete idea"
             onClick={() => void deleteWithUndo(db.ideas, idea, 'idea')}
-            className="grid h-6 w-6 place-items-center rounded-full bg-black/10 transition hover:bg-rose-500 hover:text-white dark:bg-white/10"
+            className="grid h-8 w-8 place-items-center rounded-full bg-black/10 transition hover:bg-rose-500 hover:text-white dark:bg-white/10 sm:h-6 sm:w-6"
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -354,7 +354,7 @@ export default function Ideas() {
                     onClick={async () => {
                       if (await copyText(h)) toast.success('Copied 📋');
                     }}
-                    className="rounded-md p-1 text-stone-400 opacity-0 transition hover:text-brand group-hover:opacity-100"
+                    className="reveal-on-hover rounded-md p-2 text-stone-400 transition hover:text-brand sm:p-1"
                   >
                     <Copy className="h-3.5 w-3.5" />
                   </button>
@@ -365,7 +365,7 @@ export default function Ideas() {
                       await db.ideas.add({ id: uid(), text: h, category: genCat, heat: 3, tags: ['hook'], color: pick(Object.keys(STICKY_COLORS)), createdAt: nowISO() });
                       toast.success('Saved to your idea board 📌');
                     }}
-                    className="rounded-md p-1 text-stone-400 opacity-0 transition hover:text-brand group-hover:opacity-100"
+                    className="reveal-on-hover rounded-md p-2 text-stone-400 transition hover:text-brand sm:p-1"
                   >
                     <Save className="h-3.5 w-3.5" />
                   </button>

@@ -33,12 +33,13 @@ const VARIANTS: Record<Variant, string> = {
   soft: 'bg-brand/10 text-stone-800 ring-1 ring-brand/20 hover:bg-brand/15 dark:bg-brand/15 dark:text-stone-100 dark:hover:bg-brand/25',
 };
 
+// Small sizes get a little taller on phones so they're comfortable to tap.
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 gap-1.5 rounded-lg px-3 text-xs',
+  sm: 'h-9 gap-1.5 rounded-lg px-3 text-xs sm:h-8',
   md: 'h-10 gap-2 rounded-xl px-4 text-sm',
   lg: 'h-12 gap-2.5 rounded-2xl px-6 text-[15px]',
   icon: 'h-10 w-10 rounded-xl',
-  'icon-sm': 'h-8 w-8 rounded-lg',
+  'icon-sm': 'h-9 w-9 rounded-lg sm:h-8 sm:w-8',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -200,7 +201,7 @@ export function Chip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        'focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset transition-all duration-200 active:scale-95',
+        'focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold ring-1 ring-inset transition-all duration-200 active:scale-95 sm:py-1.5',
         active
           ? 'bg-stone-900 text-white ring-stone-900 dark:bg-white dark:text-stone-900 dark:ring-white'
           : 'bg-white/60 text-stone-600 ring-stone-200 hover:bg-white hover:text-stone-900 dark:bg-white/[0.04] dark:text-stone-300 dark:ring-white/10 dark:hover:bg-white/10',

@@ -1,10 +1,38 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { SPOT_TYPE_MAP } from '../../lib/constants';
 import type { Spot } from '../../lib/types';
 import { useUI } from '../../store/ui';
+
+// On touch screens a one-finger swipe should scroll the page, not pan the map.
+const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
+/** Touch screens: turns one-finger map panning on while needed (pinch-zoom always works). */
+function TouchPanToggle() {
+  const map = useMap();
+  const [on, setOn] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (ref.current) L.DomEvent.disableClickPropagation(ref.current);
+  }, []);
+  useEffect(() => {
+    if (on) map.dragging.enable();
+    else map.dragging.disable();
+  }, [on, map]);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={() => setOn((v) => !v)}
+      aria-pressed={on}
+      className="absolute bottom-3 left-3 z-[1000] rounded-full bg-white/95 px-3.5 py-2 text-xs font-semibold text-stone-800 shadow-soft dark:bg-espresso-800/95 dark:text-stone-100"
+    >
+      {on ? '✓ Done moving' : '✋ Move map'}
+    </button>
+  );
+}
 
 const pin = (emoji: string, visited = false, pending = false) =>
   L.divIcon({
@@ -64,7 +92,8 @@ export default function TripMap({
   return (
     // `isolate` keeps Leaflet's internal z-indexes from floating above dialogs
     <div className="isolate h-full w-full overflow-hidden rounded-3xl">
-      <MapContainer center={center} zoom={10} scrollWheelZoom className="h-full w-full" style={{ minHeight: 380 }}>
+      <MapContainer center={center} zoom={10} scrollWheelZoom dragging={!isTouch} className="h-full w-full" style={{ minHeight: 380 }}>
+        {isTouch && <TouchPanToggle />}
         <TileLayer
           key={tiles}
           url={tiles}

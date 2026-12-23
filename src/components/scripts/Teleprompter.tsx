@@ -107,7 +107,7 @@ export default function Teleprompter() {
       <Dialog.Portal>
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-0 z-[80] flex flex-col bg-[#0c0a09] text-stone-100 duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+          className="fixed inset-0 z-[80] flex flex-col bg-[#0c0a09] pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-stone-100 duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
         >
           <Dialog.Title className="sr-only">Teleprompter</Dialog.Title>
           {/* top bar */}
@@ -115,7 +115,8 @@ export default function Teleprompter() {
             <div className="min-w-0">
               <p className="truncate font-display text-lg font-semibold">{script?.title ?? 'Teleprompter'}</p>
               <p className="text-xs text-stone-400">
-                {script?.words ?? 0} words · ~{speakTime(script?.words ?? 0)} at 150 wpm · Space to play, ↑↓ speed, M mirror
+                {script?.words ?? 0} words · ~{speakTime(script?.words ?? 0)} at 150 wpm
+                <span className="hidden sm:inline"> · Space to play, ↑↓ speed, M mirror</span>
               </p>
             </div>
             <Dialog.Close asChild>
@@ -134,9 +135,15 @@ export default function Teleprompter() {
               <span className="h-0 w-0 border-y-[10px] border-l-[14px] border-y-transparent border-l-brand" />
               <span className="h-px flex-1 bg-brand/30" />
             </div>
-            <div ref={scroller} className="scrollbar-none h-full overflow-y-auto" onWheel={() => scroller.current && (pos.current = scroller.current.scrollTop)}>
+            {/* Manual scrolling (wheel or finger) moves the reading position so playback continues from there. */}
+            <div
+              ref={scroller}
+              className="scrollbar-none h-full overflow-y-auto"
+              onWheel={() => scroller.current && (pos.current = scroller.current.scrollTop)}
+              onTouchMove={() => scroller.current && (pos.current = scroller.current.scrollTop)}
+            >
               <div
-                className="teleprompter-text mx-auto max-w-4xl px-8 pb-[70vh] pt-[36vh] font-semibold leading-[1.45]"
+                className="teleprompter-text mx-auto max-w-4xl px-5 pb-[70vh] pt-[36vh] font-semibold leading-[1.45] sm:px-8"
                 style={{ fontSize, transform: mirror ? 'scaleX(-1)' : undefined }}
                 dangerouslySetInnerHTML={{ __html: sanitizeHtml(script?.html ?? '') }}
               />
@@ -158,7 +165,7 @@ export default function Teleprompter() {
           </div>
 
           {/* controls */}
-          <div className="flex flex-wrap items-center justify-center gap-3 px-5 pb-6 pt-3 sm:gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-3 px-5 pb-4 pt-3 sm:gap-6 sm:pb-6">
             <button
               type="button"
               onClick={restart}

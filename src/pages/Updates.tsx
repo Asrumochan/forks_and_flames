@@ -157,7 +157,7 @@ export default function Updates() {
                 <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
               </Field>
               <Field label="Message" hint={`${message.length} characters · WhatsApp & SMS get plain text, email gets this as the body`}>
-                <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={11} className="font-mono text-[13px]" placeholder="Write your update…" />
+                <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={11} className="font-mono text-base sm:text-[13px]" placeholder="Write your update…" />
               </Field>
               <div className="flex flex-wrap items-center gap-2">
                 {CHANNELS.map((c) => {

@@ -159,7 +159,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={cn(
               'focus-ring relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl font-semibold transition-colors',
-              size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm',
+              size === 'sm' ? 'px-3 py-2 text-xs sm:px-2.5 sm:py-1' : 'px-3.5 py-2 text-sm sm:py-1.5',
               active ? 'text-stone-900 dark:text-white' : 'text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200',
             )}
           >
@@ -236,7 +236,8 @@ export function AnimatedCheck({
         onToggle(e.currentTarget);
       }}
       className={cn(
-        'focus-ring relative grid shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90',
+        // The ::before box widens the tap area to ~40px without changing how the checkbox looks.
+        "focus-ring relative grid shrink-0 place-items-center rounded-full border-2 transition-all duration-200 before:absolute before:-inset-2.5 before:content-[''] active:scale-90",
         checked ? 'border-transparent bg-brand-gradient shadow-glow' : 'border-stone-300 hover:border-brand dark:border-white/25',
         className,
       )}

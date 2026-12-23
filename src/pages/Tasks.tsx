@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Flag, Pause, Play, Plus, RotateCcw, Trash2, Wand2 } from 'lucide-react';
+import { Flag, Plus, Trash2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ContentThumb, DateChip } from '../components/ui/domain';
 import { AnimatedCheck, EmptyState, PageHeader, ProgressRing, Segmented } from '../components/ui/motion';
 import { Card, Chip, Kbd } from '../components/ui/primitives';
-import { celebrate, createTask, deleteWithUndo, toggleTask } from '../lib/actions';
+import { createTask, deleteWithUndo, toggleTask } from '../lib/actions';
 import { PRIORITY_MAP, TASK_TAGS, TASK_TAG_MAP } from '../lib/constants';
 import { db, patchRow } from '../lib/db';
 import { useContents, useTasks } from '../lib/hooks';
@@ -97,7 +97,7 @@ function TaskRow({ task, content }: { task: Task; content?: ContentItem }) {
         type="button"
         aria-label={`Delete ${task.title}`}
         onClick={() => void deleteWithUndo(db.tasks, task, 'task')}
-        className="rounded-lg p-1.5 text-stone-400 opacity-0 transition hover:bg-rose-500/10 hover:text-rose-600 group-hover:opacity-100 focus:opacity-100"
+        className="reveal-on-hover rounded-lg p-2 text-stone-400 transition hover:bg-rose-500/10 hover:text-rose-600 sm:p-1.5"
       >
         <Trash2 className="h-4 w-4" />
       </button>
@@ -120,92 +120,6 @@ function Section({ title, emoji, tasks, contentMap, tone }: { title: string; emo
         </AnimatePresence>
       </ul>
     </section>
-  );
-}
-
-function FocusTimer() {
-  const DUR = { focus: 25 * 60, break: 5 * 60 };
-  const [mode, setMode] = useState<'focus' | 'break'>('focus');
-  const [left, setLeft] = useState(DUR.focus);
-  const [running, setRunning] = useState(false);
-  const endAt = useRef(0);
-
-  useEffect(() => {
-    if (!running) return;
-    endAt.current = Date.now() + left * 1000;
-    const t = window.setInterval(() => setLeft(Math.max(0, Math.round((endAt.current - Date.now()) / 1000))), 250);
-    return () => window.clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running]);
-
-  useEffect(() => {
-    if (left > 0 || !running) return;
-    setRunning(false);
-    celebrate();
-    toast.success(mode === 'focus' ? 'Focus session done — take a chai break ☕' : 'Break over — back to creating 🎬');
-    const next = mode === 'focus' ? 'break' : 'focus';
-    setMode(next);
-    setLeft(DUR[next]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [left, running, mode]);
-
-  const total = DUR[mode];
-  const mm = String(Math.floor(left / 60)).padStart(2, '0');
-  const ss = String(left % 60).padStart(2, '0');
-
-  return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-[15px] font-bold">Focus timer</p>
-        <Segmented<'focus' | 'break'>
-          size="sm"
-          layoutId="timer-mode"
-          value={mode}
-          onChange={(m) => {
-            setRunning(false);
-            setMode(m);
-            setLeft(DUR[m]);
-          }}
-          options={[
-            { value: 'focus', label: '🎬 Focus' },
-            { value: 'break', label: '☕ Break' },
-          ]}
-        />
-      </div>
-      <div className="mt-5 flex flex-col items-center">
-        <ProgressRing value={1 - left / total} size={170} stroke={12} label={`${mm}:${ss} remaining`}>
-          <div className="text-center">
-            <p className="tabular text-4xl font-semibold tracking-tight">
-              {mm}:{ss}
-            </p>
-            <p className="muted text-xs font-semibold uppercase tracking-wider">{mode === 'focus' ? 'deep work' : 'recharge'}</p>
-          </div>
-        </ProgressRing>
-        <div className="mt-5 flex items-center gap-2">
-          <motion.button
-            whileTap={{ scale: 0.92 }}
-            type="button"
-            onClick={() => setRunning((r) => !r)}
-            className="inline-flex h-11 items-center gap-2 rounded-2xl bg-brand-gradient px-6 text-sm font-semibold text-white shadow-glow"
-          >
-            {running ? <Pause className="h-4 w-4 fill-white" /> : <Play className="h-4 w-4 fill-white" />}
-            {running ? 'Pause' : 'Start'}
-          </motion.button>
-          <button
-            type="button"
-            aria-label="Reset timer"
-            onClick={() => {
-              setRunning(false);
-              setLeft(DUR[mode]);
-            }}
-            className="grid h-11 w-11 place-items-center rounded-2xl bg-stone-900/[0.05] transition hover:bg-stone-900/10 dark:bg-white/[0.06] dark:hover:bg-white/10"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-        </div>
-        <p className="muted mt-3 text-center text-xs">Perfect for editing sprints — 25 minutes on, 5 off.</p>
-      </div>
-    </Card>
   );
 }
 
@@ -268,7 +182,7 @@ export default function Tasks() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Add a task…  try: Edit biryani reel !high #edit @fri"
-                  className="input-base py-3 pl-10 text-[15px]"
+                  className="input-base py-3 pl-10 text-base sm:text-[15px]"
                 />
               </div>
               <button type="submit" aria-label="Add task" className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-gradient text-white shadow-glow transition active:scale-95">
@@ -382,7 +296,6 @@ export default function Tasks() {
               })}
             </div>
           </Card>
-          <FocusTimer />
           {contents.filter((c) => c.stage === 'shoot').length > 0 && (
             <Card className="p-5">
               <p className="text-[15px] font-bold">🎬 Upcoming shoots</p>

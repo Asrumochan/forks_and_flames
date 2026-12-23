@@ -89,7 +89,7 @@ function NewTripModal({ open, onOpenChange, onCreated }: { open: boolean; onOpen
     setStart('');
     setEnd('');
     setBudget('');
-    toast.success('Trip created — click the map to drop your first pin 📍');
+    toast.success('Trip created — tap the map to drop your first pin 📍');
   };
 
   return (
@@ -178,7 +178,7 @@ export default function Trips() {
     try {
       setResults(await geocode(search));
     } catch {
-      toast.error('Place search is unavailable right now — you can still click the map to add pins.');
+      toast.error('Place search is unavailable right now — you can still tap the map to add pins.');
     } finally {
       setSearching(false);
     }
@@ -277,7 +277,7 @@ export default function Trips() {
               <div className="absolute left-4 right-4 top-4 z-[5] sm:right-auto sm:w-80">
                 <form onSubmit={runSearch} className="glass-strong flex items-center gap-2 rounded-2xl px-3 py-1.5">
                   <Search className="h-4 w-4 shrink-0 text-stone-400" />
-                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search a place to jump there" className="w-full bg-transparent py-1.5 text-sm outline-none placeholder:text-stone-400" />
+                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search a place to jump there" className="w-full bg-transparent py-1.5 text-base outline-none placeholder:text-stone-400 sm:text-sm" />
                   {searching && <Loader2 className="h-4 w-4 animate-spin text-brand" />}
                 </form>
                 <AnimatePresence>
@@ -370,14 +370,14 @@ export default function Trips() {
                         type="button"
                         aria-label={`Remove ${s.name}`}
                         onClick={() => void update({ spots: trip.spots.filter((x) => x.id !== s.id) })}
-                        className="rounded-lg p-1 text-stone-400 opacity-0 transition hover:text-rose-600 group-hover:opacity-100"
+                        className="reveal-on-hover rounded-lg p-2 text-stone-400 transition hover:text-rose-600 sm:p-1"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </motion.li>
                   ))}
                 </AnimatePresence>
-                {trip.spots.length === 0 && <p className="muted py-6 text-center text-sm">No pins yet — click the map.</p>}
+                {trip.spots.length === 0 && <p className="muted py-6 text-center text-sm">No pins yet — tap the map.</p>}
               </ul>
             </Card>
           </div>
@@ -426,7 +426,7 @@ export default function Trips() {
                     <span>{x.label}</span>
                     <span className="flex items-center gap-2">
                       <span className="tabular font-semibold">{formatMoney(x.amount, settings.currency)}</span>
-                      <button type="button" aria-label="Remove expense" onClick={() => void update({ expenses: trip.expenses.filter((e) => e.id !== x.id) })} className="text-stone-400 opacity-0 transition hover:text-rose-600 group-hover:opacity-100">
+                      <button type="button" aria-label="Remove expense" onClick={() => void update({ expenses: trip.expenses.filter((e) => e.id !== x.id) })} className="reveal-on-hover -m-1.5 p-1.5 text-stone-400 transition hover:text-rose-600">
                         <X className="h-3.5 w-3.5" />
                       </button>
                     </span>

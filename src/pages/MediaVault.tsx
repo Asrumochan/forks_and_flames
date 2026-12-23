@@ -231,24 +231,24 @@ export default function MediaVault() {
                   <button type="button" onClick={() => openAsset(m)} className="absolute inset-0" aria-label={`Open ${m.name}`}>
                     <MediaThumb asset={m} className="transition-transform duration-700 group-hover:scale-110" />
                   </button>
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent p-3 pt-10 text-white opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                  <div className="reveal-on-hover pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent p-3 pt-10 text-white transition-opacity duration-300">
                     <p className="truncate text-sm font-semibold">{m.name}</p>
                     <p className="truncate text-[11px] text-white/80">
                       {linked ? `${linked.emoji} ${linked.title}` : m.source === 'link' && m.url ? hostname(m.url) : bytes(m.size)}
                     </p>
                   </div>
-                  <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                  <div className="reveal-on-hover absolute right-2 top-2 flex gap-1 transition-opacity">
                     <button
                       type="button"
                       aria-label="Favourite"
                       onClick={() => void patchRow(db.media, m.id, { favorite: !m.favorite })}
-                      className="grid h-8 w-8 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65"
+                      className="grid h-9 w-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65 sm:h-8 sm:w-8"
                     >
                       <Heart className={cn('h-4 w-4', m.favorite && 'fill-rose-500 text-rose-500')} />
                     </button>
                     <Menu
                       trigger={
-                        <button type="button" aria-label="Asset actions" className="grid h-8 w-8 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65">
+                        <button type="button" aria-label="Asset actions" className="grid h-9 w-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65 sm:h-8 sm:w-8">
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
                       }

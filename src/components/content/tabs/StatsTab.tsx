@@ -174,7 +174,7 @@ export default function StatsTab({ item }: TabProps) {
                   type="button"
                   aria-label="Delete snapshot"
                   onClick={() => void db.metrics.delete(m.id)}
-                  className="rounded-lg p-1 text-stone-400 opacity-0 transition hover:text-rose-600 group-hover:opacity-100"
+                  className="reveal-on-hover rounded-lg p-2 text-stone-400 transition hover:text-rose-600 sm:p-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

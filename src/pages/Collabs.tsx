@@ -168,7 +168,7 @@ function DealCard({ deal, currency, onEdit }: { deal: Collab; currency: string; 
         </div>
         <Menu
           trigger={
-            <button type="button" aria-label="Deal actions" className="rounded-lg p-1 text-stone-400 opacity-0 transition hover:bg-stone-900/5 group-hover:opacity-100 focus:opacity-100 dark:hover:bg-white/10">
+            <button type="button" aria-label="Deal actions" className="reveal-on-hover rounded-lg p-2 text-stone-400 transition hover:bg-stone-900/5 dark:hover:bg-white/10 sm:p-1">
               <MoreHorizontal className="h-4 w-4" />
             </button>
           }
