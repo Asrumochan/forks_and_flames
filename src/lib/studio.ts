@@ -9,6 +9,7 @@ import {
   forgetWritesUpTo,
   hasUnsavedChanges,
   idsWrittenSince,
+  onChangesSaved,
   remoteName,
   trackFetch,
   unsavedIds,
@@ -50,7 +51,27 @@ export function loadStudio(): Promise<void> {
   return loading;
 }
 
-let syncing: Promise<boolean> | null = null;
+let running: Promise<boolean> | null = null;
+let fetchStarted = false;
+let queued: Promise<boolean> | null = null;
+let queuedQuiet = true;
+
+async function runSync(quiet: boolean): Promise<boolean> {
+  fetchStarted = false;
+  // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
+  const since = currentWriteSeq();
+  try {
+    if (!(await flush())) return false;
+    fetchStarted = true;
+    await trackFetch(() => pullAll(since), quiet);
+    return true;
+  } catch {
+    return false; // offline or the server is asleep: keep what's on screen (the sync button says so)
+  } finally {
+    running = null;
+    fetchStarted = false;
+  }
+}
 
 /**
  * Saves this device's changes, then fetches the latest data (so edits from other devices show up).
@@ -58,23 +79,22 @@ let syncing: Promise<boolean> | null = null;
  */
 export function syncNow(quiet = false): Promise<boolean> {
   if (!loaded || !useAuth.getState().token) return Promise.resolve(false);
-  if (!syncing) {
-    syncing = (async () => {
-      // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
-      const since = currentWriteSeq();
-      try {
-        if (!(await flush())) return false;
-        await trackFetch(() => pullAll(since), quiet);
-        return true;
-      } catch {
-        return false; // offline or the server is asleep: keep what's on screen (the sync button says so)
-      } finally {
-        syncing = null;
-      }
-    })();
+  if (!running) return (running = runSync(quiet));
+  // The running sync hasn't fetched yet, so what it fetches will already include this request's changes.
+  if (!fetchStarted) return running;
+  // It's mid-fetch: run once more afterwards, so the result is never older than this request.
+  queuedQuiet = queued ? queuedQuiet && quiet : quiet;
+  if (!queued) {
+    queued = running.then(() => {
+      queued = null;
+      return syncNow(queuedQuiet);
+    });
   }
-  return syncing;
+  return queued;
 }
+
+// Every update syncs: once a change has been saved, fetch the latest data too.
+onChangesSaved(() => void syncNow());
 
 /** Clears the studio from memory (signing out). */
 export function resetStudio() {

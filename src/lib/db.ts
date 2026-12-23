@@ -127,6 +127,16 @@ export function forgetWritesUpTo(seq: number) {
   for (const [key, at] of writtenAt) if (at <= seq) writtenAt.delete(key);
 }
 
+const savedListeners = new Set<() => void>();
+
+/** Calls `listener` each time changes made on this device reach the server; returns the unsubscribe function. */
+export function onChangesSaved(listener: () => void): () => void {
+  savedListeners.add(listener);
+  return () => {
+    savedListeners.delete(listener);
+  };
+}
+
 function queueOp(op: Op) {
   const key = `${op.table}/${op.id}`;
   pending.set(key, op);
@@ -211,12 +221,18 @@ export function flush(): Promise<boolean> {
     flushing = (async () => {
       syncJobs += 1;
       updateSyncStatus();
+      let sent = false;
       try {
-        while (pending.size || pendingFiles.size) await sendPending();
+        while (pending.size || pendingFiles.size) {
+          await sendPending();
+          sent = true;
+        }
         if (failing) toast.success('All changes saved ✅');
         failing = false;
         syncError = null;
         useSyncStatus.setState({ savedAt: Date.now() });
+        // Runs once this save has fully finished (after `finally`), so listeners can start the next step.
+        if (sent) queueMicrotask(() => savedListeners.forEach((listener) => listener()));
         return true;
       } catch (err) {
         if (!failing) {
