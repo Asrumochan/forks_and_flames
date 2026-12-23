@@ -7,7 +7,7 @@ import { CATEGORY_MAP, CONTENT_EMOJIS } from '../../lib/constants';
 import { db } from '../../lib/db';
 import { useStages } from '../../lib/hooks';
 import type { ContentItem, Task } from '../../lib/types';
-import { cn, timeAgo } from '../../lib/utils';
+import { actorAlias, cn, timeAgo } from '../../lib/utils';
 import { useUI } from '../../store/ui';
 import { PriorityBadge, StagePill } from '../ui/domain';
 import { DraftInput } from '../ui/DraftField';
@@ -183,7 +183,10 @@ function ContentDetail({ item, onClose }: { item: ContentItem; onClose: () => vo
               aria-label="Title"
               className="w-full bg-transparent font-display text-2xl font-semibold leading-tight tracking-tight text-stone-900 outline-none placeholder:text-stone-500 dark:text-white sm:text-[28px]"
             />
-            <p className="mt-1 text-xs text-stone-700/80 dark:text-stone-300/80">Updated {timeAgo(item.updatedAt)}</p>
+            <p className="mt-1 text-xs text-stone-700/80 dark:text-stone-300/80">
+              Updated {timeAgo(item.updatedAt)}
+              {item.updatedBy ? ` by ${actorAlias(item.updatedBy)}` : ''}
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Menu

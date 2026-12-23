@@ -61,6 +61,16 @@ export function timeAgo(iso: string): string {
   }
 }
 
+/** Display alias for who updated a row (requested account nicknames). */
+export function actorAlias(name?: string): string {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  const key = raw.toLowerCase();
+  if (key === 'sital') return 'bubu';
+  if (key === 'asrumochan') return 'dudu';
+  return raw;
+}
+
 /** 1,284 / 12.9K / 4.2M — full under 10,000, compact above. */
 export function formatCount(n: number): string {
   if (!Number.isFinite(n)) return '0';

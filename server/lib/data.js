@@ -44,13 +44,13 @@ const ROW_FIELDS = { projection: { _id: 0, userId: 0, _mt: 0, _deleted: 0 } };
 const toRow = ({ _id, userId, _mt, _deleted, ...row }) => row;
 
 /** Builds the stored document: the server decides `userId` and `_mt`; the body can't set storage fields. */
-function toDoc(userId, row, now) {
+function toDoc(userId, row, now, actor) {
   const { _id, userId: _u, _mt, _deleted, ...fields } = row;
-  return { ...fields, userId, _mt: now };
+  return { ...fields, createdBy: fields.createdBy || actor, updatedBy: actor, userId, _mt: now };
 }
 
-const putOp = (userId, row, now) => ({
-  replaceOne: { filter: { userId, id: row.id }, replacement: toDoc(userId, row, now), upsert: true },
+const putOp = (userId, row, now, actor) => ({
+  replaceOne: { filter: { userId, id: row.id }, replacement: toDoc(userId, row, now, actor), upsert: true },
 });
 const deleteOp = (userId, id, now) => ({
   replaceOne: { filter: { userId, id }, replacement: { userId, id, _deleted: true, _mt: now }, upsert: true },
@@ -139,7 +139,7 @@ async function replaceAll(userId, body) {
     if (!COLLECTIONS.includes(name)) continue;
     if (!Array.isArray(rows) || !rows.every(isRow)) throw Object.assign(new Error(`"${name}" must be a list of rows with an "id".`), { status: 400 });
     await col(name).deleteMany({ userId });
-    if (rows.length) await col(name).insertMany(rows.map((row) => toDoc(userId, row, now)), { ordered: false });
+    if (rows.length) await col(name).insertMany(rows.map((row) => toDoc(userId, row, now, 'restore')), { ordered: false });
   }
   await meta().updateOne({ userId }, { $set: { resetAt: now } }, { upsert: true });
   if (entries.some(([name]) => FILE_OWNERS.has(name))) await pruneFiles(userId);
@@ -152,6 +152,7 @@ dataRouter.use((req, res, next) => {
   const claims = userFromRequest(req);
   if (!claims) return res.status(401).json({ error: 'Sign in to access your studio data.' });
   req.userId = claims.sub;
+  req.userName = claims.name || claims.email || claims.sub;
   next();
 });
 
@@ -217,9 +218,17 @@ dataRouter.post('/changes', wrap(async (req, res) => {
   const now = Date.now();
   await Promise.all(
     batches.map(async ({ name, put, del }) => {
-      await col(name).bulkWrite([...put.map((row) => putOp(req.userId, row, now)), ...del.map((id) => deleteOp(req.userId, id, now))], {
+      await col(name).bulkWrite([...put.map((row) => putOp(req.userId, row, now, req.userName)), ...del.map((id) => deleteOp(req.userId, id, now))], {
         ordered: false,
       });
+      await col(name).updateMany({ userId: req.userId, id: { $in: put.map((row) => row.id) } }, { $set: { updatedBy: req.userName } });
+      if (put.length) {
+        await col(name).updateMany(
+          { userId: req.userId, id: { $in: put.map((row) => row.id) }, $or: [{ createdBy: { $exists: false } }, { createdBy: null }] },
+          { $set: { createdBy: req.userName } },
+        );
+      }
+      if (del.length) await col(name).updateMany({ userId: req.userId, id: { $in: del } }, { $set: { updatedBy: req.userName } });
       if (del.length && FILE_OWNERS.has(name)) await deleteFiles(req.userId, del);
     }),
   );
@@ -257,8 +266,16 @@ collection.post('/bulk', wrap(async (req, res) => {
   if (!Array.isArray(put) || !put.every(isRow)) return res.status(400).json({ error: '"put" must be a list of rows with an "id".' });
   if (!Array.isArray(del) || !del.every(validId)) return res.status(400).json({ error: '"delete" must be a list of ids.' });
   const now = Date.now();
-  const ops = [...put.map((row) => putOp(req.userId, row, now)), ...del.map((id) => deleteOp(req.userId, id, now))];
+  const ops = [...put.map((row) => putOp(req.userId, row, now, req.userName)), ...del.map((id) => deleteOp(req.userId, id, now))];
   if (ops.length) await req.collection.bulkWrite(ops, { ordered: false });
+  if (put.length) {
+    await req.collection.updateMany({ userId: req.userId, id: { $in: put.map((row) => row.id) } }, { $set: { updatedBy: req.userName } });
+    await req.collection.updateMany(
+      { userId: req.userId, id: { $in: put.map((row) => row.id) }, $or: [{ createdBy: { $exists: false } }, { createdBy: null }] },
+      { $set: { createdBy: req.userName } },
+    );
+  }
+  if (del.length) await req.collection.updateMany({ userId: req.userId, id: { $in: del } }, { $set: { updatedBy: req.userName } });
   await afterDelete(req, del);
   if (ops.length) announceChange(req, req.collectionName, put, del);
   res.json({ ok: true, put: put.length, deleted: del.length, serverTime: now });
@@ -275,7 +292,8 @@ collection.post('/', wrap(async (req, res) => {
   if (await req.collection.findOne({ ...live(req.userId), id: req.body.id }, { projection: { _id: 1 } })) {
     return res.status(409).json({ error: 'A row with this id already exists.' });
   }
-  await req.collection.bulkWrite([putOp(req.userId, req.body, Date.now())]);
+  await req.collection.bulkWrite([putOp(req.userId, req.body, Date.now(), req.userName)]);
+  await req.collection.updateOne({ userId: req.userId, id: req.body.id }, { $set: { updatedBy: req.userName, createdBy: req.userName } });
   announceChange(req, req.collectionName, [req.body]);
   res.status(201).json(toRow(req.body));
 }));
@@ -284,7 +302,11 @@ collection.put('/:id', wrap(async (req, res) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) return res.status(400).json({ error: 'Send the row as a JSON object.' });
   const row = { ...req.body, id: req.params.id };
   if (!isRow(row)) return res.status(400).json({ error: 'That id is not valid.' });
-  await req.collection.bulkWrite([putOp(req.userId, row, Date.now())]);
+  await req.collection.bulkWrite([putOp(req.userId, row, Date.now(), req.userName)]);
+  await req.collection.updateMany(
+    { userId: req.userId, id: row.id, $or: [{ createdBy: { $exists: false } }, { createdBy: null }] },
+    { $set: { createdBy: req.userName } },
+  );
   announceChange(req, req.collectionName, [row]);
   res.json(toRow(row));
 }));
@@ -295,10 +317,14 @@ collection.patch('/:id', wrap(async (req, res) => {
   if (!Object.keys(changes).length) return res.status(400).json({ error: 'Nothing to change.' });
   const doc = await req.collection.findOneAndUpdate(
     { ...live(req.userId), id: req.params.id },
-    { $set: { ...changes, _mt: Date.now() } },
+    { $set: { ...changes, updatedBy: req.userName, _mt: Date.now() } },
     { returnDocument: 'after' },
   );
   if (!doc) return res.status(404).json({ error: 'Not found.' });
+  await req.collection.updateMany(
+    { userId: req.userId, id: req.params.id, $or: [{ createdBy: { $exists: false } }, { createdBy: null }] },
+    { $set: { createdBy: req.userName } },
+  );
   announceChange(req, req.collectionName, [doc]);
   res.json(toRow(doc));
 }));
@@ -307,7 +333,7 @@ collection.delete('/:id', wrap(async (req, res) => {
   const now = Date.now();
   const { matchedCount } = await req.collection.replaceOne(
     { ...live(req.userId), id: req.params.id },
-    { userId: req.userId, id: req.params.id, _deleted: true, _mt: now },
+    { userId: req.userId, id: req.params.id, _deleted: true, _mt: now, updatedBy: req.userName },
   );
   if (!matchedCount) return res.status(404).json({ error: 'Not found.' });
   await afterDelete(req, [req.params.id]);

@@ -102,6 +102,7 @@ The server won't start without `MONGODB_URI`. MongoDB creates the `forks_and_fla
 | `files` | One document per uploaded file: its Cloudinary id, URL, type and size |
 
 Every document is tagged with its account's `userId`, and each account only ever sees its own rows.
+Rows are also stamped with `createdBy` / `updatedBy` so the app can show who made the latest change.
 
 On startup the server also tidies up after earlier versions: it renames `contents` to `videos` (keeping the data) and drops collections nothing uses any more (`metrics`, `followers`, `collabs`, `notifications`, `activity`, `state`). The log shows something like:
 

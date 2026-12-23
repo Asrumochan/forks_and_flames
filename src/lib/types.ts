@@ -68,6 +68,11 @@ export interface EditingInfo {
   notes?: string;
 }
 
+export interface AuditInfo {
+  createdBy?: string;
+  updatedBy?: string;
+}
+
 // ───────────────────────── Tables ─────────────────────────
 /** One column of the pipeline. Stored per user so stages can be renamed, reordered or added. */
 export interface PipelineStage {
@@ -79,7 +84,7 @@ export interface PipelineStage {
   order: number;
   createdAt: string;
 }
-export interface ContentItem {
+export interface ContentItem extends AuditInfo {
   id: string;
   title: string;
   description?: string;
@@ -123,7 +128,7 @@ export interface Task {
   completedAt?: string;
 }
 
-export interface Script {
+export interface Script extends AuditInfo {
   id: string;
   title: string;
   contentId?: string;

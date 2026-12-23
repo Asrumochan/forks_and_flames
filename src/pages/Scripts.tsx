@@ -14,7 +14,7 @@ import { db, patchRow } from '../lib/db';
 import { useContents, useScripts } from '../lib/hooks';
 import { SCRIPT_TEMPLATES, TEMPLATE_MAP, generateHooks, htmlToText } from '../lib/templates';
 import type { Category, Script } from '../lib/types';
-import { cn, copyText, nowISO, speakTime, timeAgo, uid, wordCount } from '../lib/utils';
+import { actorAlias, cn, copyText, nowISO, speakTime, timeAgo, uid, wordCount } from '../lib/utils';
 import { useUI } from '../store/ui';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -121,6 +121,7 @@ export default function Scripts() {
                     </span>
                     <span className="muted relative block text-[11px]">
                       {s.words} words · {timeAgo(s.updatedAt)}
+                      {s.updatedBy ? ` by ${actorAlias(s.updatedBy)}` : ''}
                     </span>
                   </button>
                 );

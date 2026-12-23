@@ -23,7 +23,7 @@ import type {
   UploadInfo,
   UploadState,
 } from '../../lib/types';
-import { cn, copyText, hostname, isValidUrl, nowISO, sanitizeHtml, speakTime, timeAgo, uid, wordCount } from '../../lib/utils';
+import { actorAlias, cn, copyText, hostname, isValidUrl, nowISO, sanitizeHtml, speakTime, timeAgo, uid, wordCount } from '../../lib/utils';
 import { useUI } from '../../store/ui';
 import Checklist from '../ui/Checklist';
 import { DateChip, PlatformIcon, UploadStateChip } from '../ui/domain';
@@ -652,6 +652,7 @@ export function ScriptSection({ item }: { item: ContentItem }) {
               <p className="truncate font-semibold">{s.title}</p>
               <p className="muted text-xs">
                 {s.words} words · ~{speakTime(s.words)} spoken · edited {timeAgo(s.updatedAt)}
+                {s.updatedBy ? ` by ${actorAlias(s.updatedBy)}` : ''}
               </p>
             </div>
             <div className="flex gap-2">
