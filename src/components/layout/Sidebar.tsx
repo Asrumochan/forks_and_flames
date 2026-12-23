@@ -20,7 +20,7 @@ export function Logo({ collapsed }: { collapsed?: boolean }) {
       </motion.div>
       {!collapsed && (
         <div className="leading-tight">
-          <p className="font-display text-lg font-semibold tracking-tight">Whisk &amp; Wander</p>
+          <p className="font-display text-lg font-semibold tracking-tight">Forks and Flames</p>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-stone-400">Creator studio</p>
         </div>
       )}

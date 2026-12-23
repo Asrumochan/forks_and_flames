@@ -114,7 +114,7 @@ const collections = await initData().catch((err) => {
 
 app.listen(PORT, HOST, () => {
   const ch = channelStatus();
-  console.log(`\n🍳 Whisk & Wander server → http://${HOST}:${PORT}`);
+  console.log(`\n🍳 Forks and Flames server → http://${HOST}:${PORT}`);
   console.log(`   email ${ch.email ? '✅' : '—'}   sms ${ch.sms ? '✅' : '—'}   whatsapp ${ch.whatsapp ? '✅' : '—'}`);
   console.log(`   data → ${storage}, ${collections}`);
   console.log(`   accounts → ${accounts}\n`);

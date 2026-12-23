@@ -40,15 +40,16 @@ export async function exportBackup(includeFiles: boolean) {
       tables[table.name] = rows;
     }
   }
+  // `app` stays 'whisk-and-wander' (the original name) so older backups keep restoring.
   const payload = { app: 'whisk-and-wander', version: 1, exportedAt: new Date().toISOString(), tables };
-  downloadBlob(new Blob([JSON.stringify(payload)], { type: 'application/json' }), `whisk-and-wander-backup-${todayStr()}.json`);
+  downloadBlob(new Blob([JSON.stringify(payload)], { type: 'application/json' }), `forks-and-flames-backup-${todayStr()}.json`);
 }
 
 /** Replace all data with the contents of a backup file. */
 export async function importBackup(file: File): Promise<number> {
   const parsed = JSON.parse(await file.text());
   if (parsed?.app !== 'whisk-and-wander' || typeof parsed.tables !== 'object') {
-    throw new Error('This does not look like a Whisk & Wander backup file.');
+    throw new Error('This does not look like a Forks and Flames backup file.');
   }
   // Decode embedded files before opening the transaction (async work outside IndexedDB).
   const prepared: Record<string, Record<string, unknown>[]> = {};

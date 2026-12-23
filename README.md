@@ -1,4 +1,4 @@
-# 🍳✈️ Whisk & Wander — Creator Studio
+# 🍳✈️ Forks and Flames — Creator Studio
 
 A warm, animated workspace for **cooking & travel content creators**: plan ideas, write scripts, track shooting, editing and uploads, store your audio picks and media, log views and interactions, get insights — and receive updates on **WhatsApp, SMS or email**.
 
@@ -92,7 +92,7 @@ SMTP_PORT=465
 SMTP_SECURE=true
 SMTP_USER=you@gmail.com
 SMTP_PASS=your-16-char-app-password
-MAIL_FROM="Whisk & Wander <you@gmail.com>"
+MAIL_FROM="Forks and Flames <you@gmail.com>"
 
 # SMS & WhatsApp via Twilio
 TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxx

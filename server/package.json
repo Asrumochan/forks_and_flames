@@ -1,8 +1,8 @@
 {
-  "name": "whisk-and-wander-server",
+  "name": "forks-and-flames-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Optional notification server for Whisk & Wander — email (SMTP), SMS & WhatsApp (Twilio) and scheduled digests.",
+  "description": "Notification and data server for Forks and Flames — email (SMTP), SMS & WhatsApp (Twilio), scheduled digests and MongoDB sync.",
   "type": "module",
   "main": "index.js",
   "scripts": {

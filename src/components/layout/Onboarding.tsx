@@ -48,7 +48,7 @@ export default function Onboarding() {
       size="md"
       title={
         <span>
-          Welcome to <span className="text-gradient">Whisk &amp; Wander</span>
+          Welcome to <span className="text-gradient">Forks and Flames</span>
         </span>
       }
       description="Your studio for cooking & travel content — plan, script, shoot, edit, publish and grow."

@@ -54,7 +54,7 @@ function htmlEmail(subject, message) {
   return `<!doctype html><html><body style="margin:0;background:#f8f3ec;font-family:-apple-system,'Segoe UI',Roboto,sans-serif">
 <div style="max-width:560px;margin:24px auto;background:#fffdf9;border-radius:20px;overflow:hidden;border:1px solid #efe6da">
   <div style="padding:22px 26px;background:linear-gradient(135deg,#ee7c36,#e8506c);color:#fff">
-    <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;opacity:.85">Whisk &amp; Wander</div>
+    <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;opacity:.85">Forks and Flames</div>
     <div style="font-size:22px;font-weight:700;margin-top:4px">${escapeHtml(subject)}</div>
   </div>
   <pre style="margin:0;padding:24px 26px;font:15px/1.6 -apple-system,'Segoe UI',Roboto,sans-serif;white-space:pre-wrap;color:#292524">${escapeHtml(message)}</pre>

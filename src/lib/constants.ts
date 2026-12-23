@@ -17,7 +17,7 @@ import type {
   UploadState,
 } from './types';
 
-export const APP_NAME = 'Whisk & Wander';
+export const APP_NAME = 'Forks and Flames';
 
 // ───────────────────────── Pipeline stages ─────────────────────────
 export interface StageMeta {
