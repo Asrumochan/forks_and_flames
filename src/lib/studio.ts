@@ -30,8 +30,6 @@ const SAFETY_CHECK_MS = 5 * 60_000;
 const RETRY_EVERY_MS = 20_000;
 /** The server sends a heartbeat every 25 s; a live connection silent for longer than this is dead. */
 const LIVE_SILENT_MS = 35_000;
-/** After a save, wait a little before fetching; this coalesces quick edits into one refresh. */
-const POST_SAVE_REFRESH_MS = 4_000;
 
 let loaded = false;
 let loading: Promise<void> | null = null;
@@ -85,18 +83,6 @@ let fetchStarted = false;
 let queued: Promise<boolean> | null = null;
 let queuedQuiet = true;
 
-let saveRefresh: number | undefined;
-
-function queuePostSaveSync() {
-  // With the live stream open, this device gets remote edits instantly; no extra fetch needed after each save.
-  if (typeof window === 'undefined' || useSyncStatus.getState().live || document.visibilityState !== 'visible') return;
-  window.clearTimeout(saveRefresh);
-  saveRefresh = window.setTimeout(() => {
-    saveRefresh = undefined;
-    void syncNow(true);
-  }, POST_SAVE_REFRESH_MS);
-}
-
 async function runSync(quiet: boolean): Promise<boolean> {
   fetchStarted = false;
   // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
@@ -136,8 +122,8 @@ export function syncNow(quiet = false, fresh = false): Promise<boolean> {
   return queued;
 }
 
-// Every update syncs, but quick bursts are coalesced into one background refresh.
-onChangesSaved(() => queuePostSaveSync());
+// A local save is already confirmed by db.flush(); live events (or periodic checks) keep the rest up to date.
+onChangesSaved(() => undefined);
 
 // ───────────────────────── Live updates from the account's other devices ─────────────────────────
 type LiveEvent =
@@ -246,8 +232,6 @@ function reviveLive(now = false) {
  * fetch whatever changed while it was away.
  */
 function onResume() {
-  window.clearTimeout(saveRefresh);
-  saveRefresh = undefined;
   abortStaleRequests();
   reviveLive(true);
   void syncNow(true, true);
@@ -255,8 +239,6 @@ function onResume() {
 
 /** Clears the studio from memory (signing out). */
 export function resetStudio() {
-  window.clearTimeout(saveRefresh);
-  saveRefresh = undefined;
   stopLive();
   loaded = false;
   lastServerTime = null;
