@@ -102,7 +102,16 @@ filesRouter.put('/:id', requireCloudinary, upload.single('file'), wrap(async (re
   const { id } = req.params;
   if (!validId(id)) return res.status(400).json({ error: 'That file id is not valid.' });
   if (!req.file?.buffer?.length) return res.status(400).json({ error: 'Attach the file in a "file" form field.' });
-  const result = await toCloudinary(req.userId, id, req.file.buffer);
+  const started = Date.now();
+  console.log(`[files] upload start user=${req.userId} id=${id} size=${req.file.size} mime=${req.file.mimetype || 'unknown'}`);
+  let result;
+  try {
+    result = await toCloudinary(req.userId, id, req.file.buffer);
+  } catch (err) {
+    console.warn(`[files] upload failed user=${req.userId} id=${id} after=${Date.now() - started}ms: ${err?.message || err}`);
+    throw err;
+  }
+  console.log(`[files] upload ok user=${req.userId} id=${id} publicId=${result.public_id} bytes=${result.bytes ?? req.file.size} in=${Date.now() - started}ms`);
   const doc = {
     userId: req.userId,
     id,
