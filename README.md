@@ -72,7 +72,7 @@ PORT=4000
 HOST=127.0.0.1
 CORS_ORIGIN=http://localhost:5173
 
-# Optional: keep the server's data in MongoDB instead of server/data/state.json.
+# Required: the server keeps all its data in MongoDB.
 # Can be the same Atlas cluster another app uses; this server only touches DB_NAME.
 MONGODB_URI=
 DB_NAME=forks_and_flames
@@ -114,11 +114,11 @@ Then run `npm run dev:all`, open **Updates**, check the server shows **Online**,
 
 ---
 
-## 🍃 MongoDB storage (optional)
+## 🍃 MongoDB storage (required)
 
-Without `MONGODB_URI`, the server saves its data in `server/data/state.json`. That's fine on your own computer, but hosts such as Render's free tier wipe local files whenever the server restarts. The server then forgets the synced snapshot and your settings until you next open the studio (so no digests in the meantime), along with the record of alerts already sent (so some could go out twice). Set `MONGODB_URI` to keep this data in MongoDB instead.
+The server keeps all its data in MongoDB and won't start without `MONGODB_URI`. A free MongoDB Atlas cluster is enough.
 
-- **What's stored:** one document (`_id: "studio"`) in the `state` collection of the `forks_and_flames` database (change it with `DB_NAME`). You don't need to create the database yourself: MongoDB creates it the first time the server saves. It holds the synced snapshot, your contacts, channel and automation settings, and the log of sent digests and alerts. Scripts, media and analytics still stay in your browser.
+- **What's stored:** one document (`_id: "studio"`) in the `state` collection and the studio accounts in the `users` collection of the `forks_and_flames` database (change it with `DB_NAME`). You don't need to create the database yourself: MongoDB creates it when the server first starts. The state document holds the synced snapshot, your contacts, channel and automation settings, and the log of sent digests and alerts. Scripts, media and analytics still stay in your browser.
 - **Sharing a cluster:** you can reuse another app's Atlas connection string. This server only reads and writes its own database, and Atlas creates it on the first save.
 - **Checking it works:** the server log shows `data → MongoDB (database "forks_and_flames")` at startup, and `/api/health` returns `"storage": "mongodb"`.
 
@@ -151,7 +151,7 @@ Without `MONGODB_URI`, the server saves its data in `server/data/state.json`. Th
 | `clsx`, `tailwind-merge` | Class name helpers |
 | `@fontsource-variable/plus-jakarta-sans`, `…/fraunces`, `…/caveat` | Self-hosted fonts (no Google Fonts call) |
 | `concurrently` | Run web and server together |
-| **server:** `express`, `cors`, `dotenv`, `nodemailer`, `twilio`, `node-cron`, `mongodb` | Notification API, email, SMS/WhatsApp, scheduling, optional MongoDB storage |
+| **server:** `express`, `cors`, `dotenv`, `nodemailer`, `twilio`, `node-cron`, `mongodb` | Notification API, email, SMS/WhatsApp, scheduling, MongoDB storage |
 
 External services, used only when you trigger them: OpenStreetMap / CARTO map tiles and Nominatim place search (Trips), `img.youtube.com` thumbnails for saved YouTube links, the YouTube Data API (if you add a key), and Twilio / your SMTP provider (server).
 
@@ -175,7 +175,7 @@ External services, used only when you trigger them: OpenStreetMap / CARTO map ti
 │  │  ├─ audio/ media/ trips/
 │  └─ pages/          Dashboard, Pipeline, Planner, Tasks, Scripts, Ideas, AudioLibrary,
 │                     MediaVault, Trips, Analytics, Collabs, Updates, Settings
-└─ server/            index.js + lib/ (channels, scheduler, store: file or MongoDB) — optional
+└─ server/            index.js + lib/ (channels, scheduler, store: MongoDB) — optional
 ```
 
 ---

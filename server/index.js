@@ -1,8 +1,9 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import { authRouter, initAuth, userFromRequest } from './lib/auth.js';
 import { channelStatus, sendAll } from './lib/channels.js';
-import { initStore, loadState, saveState, storageKind } from './lib/store.js';
+import { initStore, loadState, saveState } from './lib/store.js';
 import { nextDigestAt, startScheduler } from './lib/scheduler.js';
 
 const PORT = Number(process.env.PORT || 4000);
@@ -18,22 +19,28 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 const app = express();
 app.disable('x-powered-by');
+// Hosts like Render sit behind one proxy; this makes req.ip the visitor's address (used for sign-in rate limits).
+app.set('trust proxy', 1);
 app.use(cors({ origin: (origin, cb) => cb(null, !origin || ORIGINS.includes('*') || ORIGINS.includes(origin)) }));
 app.use(express.json({ limit: '1mb' }));
 
 // Optional shared secret (set API_KEY in .env and the same value in the studio's Settings).
+// A signed-in studio account works too, and the sign-in routes themselves are always reachable.
 app.use('/api', (req, res, next) => {
   const key = (process.env.API_KEY || '').trim();
-  if (!key || req.path === '/health' || req.get('x-api-key') === key) return next();
+  if (!key || req.path === '/health' || req.path.startsWith('/auth/')) return next();
+  if (req.get('x-api-key') === key || userFromRequest(req)) return next();
   res.status(401).json({ error: 'Missing or invalid API key' });
 });
+
+app.use('/api/auth', authRouter);
 
 app.get('/api/health', wrap(async (_req, res) => {
   const state = await loadState();
   res.json({
     ok: true,
     channels: channelStatus(),
-    storage: storageKind(),
+    storage: 'mongodb',
     scheduler: {
       dailyDigest: Boolean(state.automation?.dailyDigest),
       nextDigestAt: nextDigestAt(state),
@@ -89,10 +96,16 @@ const storage = await initStore().catch((err) => {
   process.exit(1);
 });
 
+const accounts = await initAuth().catch((err) => {
+  console.error(`\n❌ Could not prepare studio accounts: ${err?.message || err}`);
+  process.exit(1);
+});
+
 app.listen(PORT, HOST, () => {
   const ch = channelStatus();
   console.log(`\n🍳 Whisk & Wander server → http://${HOST}:${PORT}`);
   console.log(`   email ${ch.email ? '✅' : '—'}   sms ${ch.sms ? '✅' : '—'}   whatsapp ${ch.whatsapp ? '✅' : '—'}`);
-  console.log(`   data → ${storage}\n`);
+  console.log(`   data → ${storage}`);
+  console.log(`   accounts → ${accounts}\n`);
   startScheduler();
 });

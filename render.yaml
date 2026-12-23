@@ -18,3 +18,5 @@ services:
         value: 0.0.0.0
       - key: API_KEY
         generateValue: true
+      - key: AUTH_SECRET
+        generateValue: true
