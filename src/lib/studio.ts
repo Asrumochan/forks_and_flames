@@ -1,15 +1,38 @@
 import { ensurePipeline } from './actions';
 import { api } from './api';
 import { useAuth } from './auth';
-import { db, discardPending, flush, hasUnsavedChanges, remoteName, unsavedIds, type Row } from './db';
+import {
+  currentWriteSeq,
+  db,
+  discardPending,
+  flush,
+  forgetWritesUpTo,
+  hasUnsavedChanges,
+  idsWrittenSince,
+  remoteName,
+  trackFetch,
+  unsavedIds,
+  useSyncStatus,
+  type Row,
+} from './db';
 import { migrateLegacyData } from './legacy';
+
+/** How often an open studio checks for changes made on other devices. */
+const REFRESH_EVERY_MS = 60_000;
+/** How often changes that couldn't be saved are tried again. */
+const RETRY_EVERY_MS = 20_000;
 
 let loaded = false;
 let loading: Promise<void> | null = null;
 
-async function pullAll() {
+/** Replaces the data in memory with the server's, keeping changes made on this device after `since`. */
+async function pullAll(since = currentWriteSeq()) {
   const data = await api<Record<string, Row[]>>('GET', '/data');
-  for (const table of db.tables) table.load(data[remoteName(table.name)] ?? [], unsavedIds(table.name));
+  for (const table of db.tables) {
+    const keep = new Set([...unsavedIds(table.name), ...idsWrittenSince(table.name, since)]);
+    table.load(data[remoteName(table.name)] ?? [], [...keep]);
+  }
+  forgetWritesUpTo(since);
 }
 
 /** Loads the signed-in account's studio from MongoDB into memory. Nothing is kept on the device. */
@@ -17,7 +40,7 @@ export function loadStudio(): Promise<void> {
   if (!loading) {
     loading = (async () => {
       await migrateLegacyData();
-      await pullAll();
+      await trackFetch(() => pullAll(), true);
       await ensurePipeline();
       loaded = true;
     })().finally(() => {
@@ -27,19 +50,30 @@ export function loadStudio(): Promise<void> {
   return loading;
 }
 
-let refreshing = false;
+let syncing: Promise<boolean> | null = null;
 
-/** Picks up changes made on other devices (after saving this device's changes first). */
-async function refreshStudio() {
-  if (!loaded || refreshing || !useAuth.getState().token) return;
-  refreshing = true;
-  try {
-    if (await flush()) await pullAll();
-  } catch {
-    /* offline or the server is asleep: keep what's on screen */
-  } finally {
-    refreshing = false;
+/**
+ * Saves this device's changes, then fetches the latest data (so edits from other devices show up).
+ * Resolves true when everything is in sync. `quiet` runs (the automatic ones) don't show "Syncing…".
+ */
+export function syncNow(quiet = false): Promise<boolean> {
+  if (!loaded || !useAuth.getState().token) return Promise.resolve(false);
+  if (!syncing) {
+    syncing = (async () => {
+      // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
+      const since = currentWriteSeq();
+      try {
+        if (!(await flush())) return false;
+        await trackFetch(() => pullAll(since), quiet);
+        return true;
+      } catch {
+        return false; // offline or the server is asleep: keep what's on screen (the sync button says so)
+      } finally {
+        syncing = null;
+      }
+    })();
   }
+  return syncing;
 }
 
 /** Clears the studio from memory (signing out). */
@@ -54,11 +88,19 @@ useAuth.subscribe((state, prev) => {
 });
 
 if (typeof window !== 'undefined') {
+  // Keep an open studio current, and keep trying to save changes the server didn't get.
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible') void syncNow(true);
+  }, REFRESH_EVERY_MS);
+  window.setInterval(() => {
+    if (useSyncStatus.getState().phase === 'unsaved') void flush();
+  }, RETRY_EVERY_MS);
+
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void refreshStudio();
+    if (document.visibilityState === 'visible') void syncNow(true);
     else void flush();
   });
-  window.addEventListener('online', () => void refreshStudio());
+  window.addEventListener('online', () => void syncNow(true));
   window.addEventListener('beforeunload', (event) => {
     if (!hasUnsavedChanges()) return;
     event.preventDefault();

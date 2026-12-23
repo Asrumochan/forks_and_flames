@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import { create } from 'zustand';
 import { ApiError, api, deleteFile, uploadFile } from './api';
 import { uploadProblem } from './config';
 import type {
@@ -65,8 +66,71 @@ let flushing: Promise<boolean> | null = null;
 let flushQueued = false;
 let failing = false;
 
+// ───────────────────────── Sync status (the Synced / Syncing button) ─────────────────────────
+/** synced: everything saved · syncing: talking to the server · unsaved: changes still waiting · offline: server unreachable. */
+export type SyncPhase = 'synced' | 'syncing' | 'unsaved' | 'offline';
+
+interface SyncStatus {
+  phase: SyncPhase;
+  /** When this device's changes were last all saved. */
+  savedAt: number | null;
+  /** When the latest data was last fetched from the server. */
+  checkedAt: number | null;
+  error: string | null;
+}
+
+export const useSyncStatus = create<SyncStatus>(() => ({ phase: 'synced', savedAt: null, checkedAt: null, error: null }));
+
+let syncJobs = 0;
+let syncError: string | null = null;
+
+function updateSyncStatus() {
+  const phase: SyncPhase =
+    syncJobs > 0 ? 'syncing' : pending.size || pendingFiles.size ? 'unsaved' : syncError ? 'offline' : 'synced';
+  useSyncStatus.setState({ phase, error: syncError });
+}
+
+/** Runs a fetch from the server and records the outcome. `quiet` fetches (background refreshes) don't show "Syncing…". */
+export async function trackFetch<T>(job: () => Promise<T>, quiet = false): Promise<T> {
+  if (!quiet) syncJobs += 1;
+  updateSyncStatus();
+  try {
+    const result = await job();
+    syncError = null;
+    useSyncStatus.setState({ checkedAt: Date.now() });
+    return result;
+  } catch (err) {
+    syncError = (err as Error).message;
+    throw err;
+  } finally {
+    if (!quiet) syncJobs -= 1;
+    updateSyncStatus();
+  }
+}
+
+// Every local write gets a number, so a refresh that was already on its way can't put an older copy back on screen.
+let writeSeq = 0;
+const writtenAt = new Map<string, number>();
+
+export const currentWriteSeq = () => writeSeq;
+
+/** Ids in `table` written on this device after `seq`. */
+export function idsWrittenSince(table: string, seq: number): string[] {
+  const prefix = `${table}/`;
+  const ids: string[] = [];
+  for (const [key, at] of writtenAt) if (at > seq && key.startsWith(prefix)) ids.push(key.slice(prefix.length));
+  return ids;
+}
+
+/** Drops the numbers of writes up to `seq` (a refresh that started after them already has the server's copy). */
+export function forgetWritesUpTo(seq: number) {
+  for (const [key, at] of writtenAt) if (at <= seq) writtenAt.delete(key);
+}
+
 function queueOp(op: Op) {
-  pending.set(`${op.table}/${op.id}`, op);
+  const key = `${op.table}/${op.id}`;
+  pending.set(key, op);
+  writtenAt.set(key, ++writeSeq);
   scheduleFlush();
 }
 
@@ -145,10 +209,14 @@ async function sendFile(id: string, job: FileJob) {
 export function flush(): Promise<boolean> {
   if (!flushing) {
     flushing = (async () => {
+      syncJobs += 1;
+      updateSyncStatus();
       try {
         while (pending.size || pendingFiles.size) await sendPending();
         if (failing) toast.success('All changes saved ✅');
         failing = false;
+        syncError = null;
+        useSyncStatus.setState({ savedAt: Date.now() });
         return true;
       } catch (err) {
         if (!failing) {
@@ -158,9 +226,12 @@ export function flush(): Promise<boolean> {
           });
         }
         failing = true;
+        syncError = (err as Error).message;
         return false;
       } finally {
         flushing = null;
+        syncJobs -= 1;
+        updateSyncStatus();
       }
     })();
   }
@@ -176,7 +247,11 @@ export const unsavedIds = (table: string) => [...pending.values()].filter((o) =>
 export function discardPending() {
   pending.clear();
   pendingFiles.clear();
+  writtenAt.clear();
   failing = false;
+  syncError = null;
+  useSyncStatus.setState({ savedAt: null, checkedAt: null });
+  updateSyncStatus();
 }
 
 function withoutFile(table: string, row: Row): Row {
@@ -184,6 +259,20 @@ function withoutFile(table: string, row: Row): Row {
   if (!field || !(field in row)) return row;
   const { [field]: _file, ...rest } = row as unknown as Record<string, unknown>;
   return rest as unknown as Row;
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && Object.getPrototypeOf(v) === Object.prototype;
+
+/** Deep equality for JSON-like rows (a missing field and an undefined one count as the same). */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameValue(x, b[i]));
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false;
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) if (!sameValue(a[key], b[key])) return false;
+  return true;
 }
 
 // ───────────────────────── Tables (a small Dexie-style API) ─────────────────────────
@@ -305,20 +394,23 @@ export class Table<T extends Row> {
     const fileField = FILES[this.name]?.file;
     const next = new Map<string, T>();
     for (const row of rows) {
+      const current = this.rows.get(row.id);
       let value = row;
       if (fileField) {
-        const file = (this.rows.get(row.id) as unknown as Record<string, unknown> | undefined)?.[fileField];
+        const file = (current as unknown as Record<string, unknown> | undefined)?.[fileField];
         if (file instanceof Blob && !(row as unknown as Record<string, unknown>)[fileField]) value = { ...row, [fileField]: file };
       }
-      next.set(row.id, value);
+      // Keep the same object when nothing changed, so screens don't re-render on every refresh.
+      next.set(row.id, current && sameValue(current, value) ? current : value);
     }
     for (const id of unsaved) {
       const current = this.rows.get(id);
       if (current) next.set(id, current);
       else next.delete(id);
     }
+    const changed = next.size !== this.rows.size || [...next].some(([id, row]) => this.rows.get(id) !== row);
     this.rows = next;
-    notify();
+    if (changed) notify();
   }
 
   /** The row in memory, right away. */

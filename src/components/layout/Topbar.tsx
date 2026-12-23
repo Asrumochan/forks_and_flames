@@ -5,6 +5,7 @@ import { useUI } from '../../store/ui';
 import { Button, Kbd } from '../ui/primitives';
 import { Menu, MenuItem, MenuLabel } from '../ui/overlays';
 import { routeLabel } from './nav';
+import SyncButton from './SyncButton';
 
 function ThemeToggle() {
   const isDark = useUI((s) => s.isDark);
@@ -58,6 +59,7 @@ export default function Topbar() {
         </button>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
+          <SyncButton />
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setPalette(true)} aria-label="Search">
             <Search className="h-[18px] w-[18px]" />
           </Button>

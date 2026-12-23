@@ -30,7 +30,11 @@ export const useTrips = () => useLiveQuery(() => db.trips.orderBy('createdAt').t
 // ───────────────────────── Pipeline stages ─────────────────────────
 export type StageView = PipelineStage & { dot: string; chip: string };
 
-const withColors = (s: PipelineStage): StageView => ({ ...s, ...(STAGE_COLORS[s.color] ?? STAGE_COLORS.stone) });
+// Only the colour classes come from the palette: its `label` is the colour's name ("Violet"), not the stage's.
+const withColors = (s: PipelineStage): StageView => {
+  const { dot, chip } = STAGE_COLORS[s.color] ?? STAGE_COLORS.stone;
+  return { ...s, dot, chip };
+};
 const DEFAULT_VIEWS = DEFAULT_STAGES.map((s) => withColors({ ...s, createdAt: '' }));
 
 /** This account's pipeline stages in order (the defaults until they've loaded). */
