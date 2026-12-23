@@ -82,6 +82,8 @@ interface SyncStatus {
   error: string | null;
   /** True while the live connection is open: changes from other devices arrive the moment they're saved. */
   live: boolean;
+  /** Files currently uploading to Cloudinary. */
+  pendingUploads: number;
 }
 
 export const useSyncStatus = create<SyncStatus>(() => ({
@@ -90,6 +92,7 @@ export const useSyncStatus = create<SyncStatus>(() => ({
   checkedAt: null,
   error: null,
   live: false,
+  pendingUploads: 0,
 }));
 
 export const setLive = (live: boolean) => {
@@ -104,7 +107,7 @@ function updateSyncStatus() {
   // Changes on their way to the server show as "Syncing…" until it answers; "Not saved" only after a save failed.
   const phase: SyncPhase =
     syncJobs > 0 || (waiting && !failing) ? 'syncing' : waiting ? 'unsaved' : syncError ? 'offline' : 'synced';
-  useSyncStatus.setState({ phase, error: syncError });
+  useSyncStatus.setState({ phase, error: syncError, pendingUploads: pendingFiles.size });
 }
 
 /** Runs a fetch from the server and records the outcome. `quiet` fetches (background refreshes) don't show "Syncing…". */
@@ -362,6 +365,11 @@ export function flush(): Promise<boolean> {
 }
 
 export const hasUnsavedChanges = () => pending.size > 0 || pendingFiles.size > 0 || flushing !== null;
+/** Whether this row's file is still uploading. */
+export const isFileUploading = (table: string, id: string) => {
+  const job = pendingFiles.get(id);
+  return !!job && job.table === table;
+};
 
 // Success messages ("Task added") wait until the server has confirmed the changes (see toast.ts).
 setSaveWaiter(() => (hasUnsavedChanges() ? flush() : null));
@@ -376,7 +384,7 @@ export function discardPending() {
   writtenAt.clear();
   failing = false;
   syncError = null;
-  useSyncStatus.setState({ savedAt: null, checkedAt: null });
+  useSyncStatus.setState({ savedAt: null, checkedAt: null, pendingUploads: 0 });
   updateSyncStatus();
 }
 

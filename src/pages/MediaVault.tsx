@@ -6,7 +6,7 @@ import Video from 'yet-another-react-lightbox/plugins/video';
 import Zoom from 'yet-another-react-lightbox/plugins/zoom';
 import 'yet-another-react-lightbox/styles.css';
 import ReactPlayer from 'react-player';
-import { Download, ExternalLink, Heart, Link2, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
+import { AlertTriangle, Download, ExternalLink, Heart, Link2, Loader2, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from '../lib/toast';
 import MediaThumb, { mediaSrc } from '../components/media/MediaThumb';
 import { EmptyState, PageHeader, Segmented } from '../components/ui/motion';
@@ -15,7 +15,7 @@ import { Button, Chip, Field, Input, Select } from '../components/ui/primitives'
 import { deleteWithUndo } from '../lib/actions';
 import { useBackToClose } from '../lib/backToClose';
 import { uploadProblem } from '../lib/config';
-import { db, patchRow } from '../lib/db';
+import { db, isFileUploading, patchRow, useSyncStatus } from '../lib/db';
 import { releaseBlobUrl, useContents, useMedia } from '../lib/hooks';
 import type { MediaAsset } from '../lib/types';
 import { bytes, cn, downloadBlob, hostname, isValidUrl, linkKind, nowISO, uid, youtubeId } from '../lib/utils';
@@ -25,6 +25,7 @@ type KindFilter = 'all' | 'image' | 'video' | 'link';
 export default function MediaVault() {
   const media = useMedia();
   const contents = useContents();
+  useSyncStatus((s) => s.pendingUploads); // re-render when upload jobs start / finish, even if rows don't change
   const [kind, setKind] = useState<KindFilter>('all');
   const [contentFilter, setContentFilter] = useState('');
   const [favOnly, setFavOnly] = useState(false);
@@ -106,6 +107,8 @@ export default function MediaVault() {
   };
 
   const totalUploaded = media.reduce((s, m) => s + (m.source === 'upload' ? m.size ?? 0 : 0), 0);
+  const uploading = media.filter((m) => isFileUploading('media', m.id)).length;
+  const failed = media.filter((m) => m.source === 'upload' && m.blob && !m.url && !isFileUploading('media', m.id)).length;
 
   return (
     <div {...getRootProps()} className="relative outline-none">
@@ -113,7 +116,9 @@ export default function MediaVault() {
       <PageHeader
         title="Media vault"
         emoji="📸"
-        subtitle={`${media.length} assets · ${bytes(totalUploaded)} uploaded to your account`}
+        subtitle={`${media.length} assets · ${bytes(totalUploaded)} uploaded to your account${
+          uploading ? ` · ${uploading} uploading…` : failed ? ` · ${failed} upload failed` : ''
+        }`}
         actions={
           <>
             <Button icon={<Link2 className="h-4 w-4" />} onClick={() => setLinkOpen(true)}>
@@ -189,6 +194,20 @@ export default function MediaVault() {
                   exit={{ opacity: 0, scale: 0.85 }}
                   className="group relative aspect-square overflow-hidden rounded-3xl bg-stone-200/50 shadow-soft ring-1 ring-stone-200/60 dark:bg-white/5 dark:ring-white/10"
                 >
+                  {m.source === 'upload' && isFileUploading('media', m.id) && (
+                    <div className="pointer-events-none absolute inset-0 z-[2] grid place-items-center bg-black/35 backdrop-blur-[1px]">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-white">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Uploading…
+                      </span>
+                    </div>
+                  )}
+                  {m.source === 'upload' && m.blob && !m.url && !isFileUploading('media', m.id) && (
+                    <div className="pointer-events-none absolute inset-x-2 top-2 z-[2] inline-flex items-center gap-1 rounded-full bg-rose-600/90 px-2 py-1 text-[11px] font-semibold text-white">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Upload failed
+                    </div>
+                  )}
                   <button type="button" onClick={() => openAsset(m)} className="absolute inset-0" aria-label={`Open ${m.name}`}>
                     <MediaThumb asset={m} className="transition-transform duration-700 group-hover:scale-110" />
                   </button>
@@ -254,7 +273,7 @@ export default function MediaVault() {
       )}
 
       <AnimatePresence>
-        {isDragActive && (
+        {(isDragActive || uploading > 0) && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -262,8 +281,17 @@ export default function MediaVault() {
             className="pointer-events-none fixed inset-0 z-[90] grid place-items-center bg-brand/20 backdrop-blur-sm"
           >
             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="glass-strong rounded-[2rem] px-10 py-8 text-center">
-              <UploadCloud className="mx-auto h-12 w-12 animate-bounce text-brand" />
-              <p className="mt-3 font-display text-2xl font-semibold">Drop to add to your vault</p>
+              {isDragActive ? (
+                <>
+                  <UploadCloud className="mx-auto h-12 w-12 animate-bounce text-brand" />
+                  <p className="mt-3 font-display text-2xl font-semibold">Drop to add to your vault</p>
+                </>
+              ) : (
+                <>
+                  <Loader2 className="mx-auto h-10 w-10 animate-spin text-brand" />
+                  <p className="mt-3 font-display text-2xl font-semibold">Uploading files…</p>
+                </>
+              )}
             </motion.div>
           </motion.div>
         )}

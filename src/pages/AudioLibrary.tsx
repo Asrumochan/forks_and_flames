@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
-import { ChevronDown, ExternalLink, FileAudio, Flame, Heart, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ExternalLink, FileAudio, Flame, Heart, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from '../lib/toast';
 import Waveform from '../components/audio/Waveform';
 import { EmptyState, PageHeader, Switch } from '../components/ui/motion';
@@ -10,7 +10,7 @@ import { Badge, Button, Card, Chip, Field, Input, Select, Textarea } from '../co
 import { deleteWithUndo } from '../lib/actions';
 import { uploadProblem } from '../lib/config';
 import { AUDIO_SOURCES, AUDIO_SOURCE_MAP, LICENSES, LICENSE_MAP, MOODS, MOOD_MAP } from '../lib/constants';
-import { db, patchRow } from '../lib/db';
+import { db, isFileUploading, patchRow, useSyncStatus } from '../lib/db';
 import { blobUrl, releaseBlobUrl, useAudio, useContents } from '../lib/hooks';
 import type { AudioSource, AudioTrack, License, Mood } from '../lib/types';
 import { bytes, cn, isAudioFileUrl, isValidUrl, nowISO, uid } from '../lib/utils';
@@ -201,6 +201,8 @@ function TrackForm({ open, onOpenChange, track }: { open: boolean; onOpenChange:
 }
 
 function TrackRow({ track, usedIn, expanded, onToggle, onEdit }: { track: AudioTrack; usedIn: number; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
+  const uploading = isFileUploading('audio', track.id);
+  const uploadFailed = !!track.fileBlob && !track.fileUrl && !uploading;
   const fileUrl = (track.fileBlob && blobUrl(track.id, track.fileBlob)) || track.fileUrl;
   const playable = fileUrl ?? (track.url && isAudioFileUrl(track.url) ? track.url : undefined);
   return (
@@ -234,6 +236,18 @@ function TrackRow({ track, usedIn, expanded, onToggle, onEdit }: { track: AudioT
           <div className="flex items-center gap-1.5">
             <p className="truncate font-semibold">{track.title}</p>
             {track.trending && <Flame className="h-4 w-4 shrink-0 fill-orange-400 text-orange-500" aria-label="Trending" />}
+            {uploading && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Uploading…
+              </span>
+            )}
+            {uploadFailed && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                <AlertTriangle className="h-3 w-3" />
+                Upload failed
+              </span>
+            )}
           </div>
           <p className="muted truncate text-xs">
             {track.artist ? `${track.artist} · ` : ''}
@@ -321,6 +335,7 @@ function TrackRow({ track, usedIn, expanded, onToggle, onEdit }: { track: AudioT
 export default function AudioLibrary() {
   const tracks = useAudio();
   const contents = useContents();
+  useSyncStatus((s) => s.pendingUploads); // re-render when upload jobs start / finish, even if rows don't change
   const [query, setQuery] = useState('');
   const [mood, setMood] = useState<Mood | 'all'>('all');
   const [source, setSource] = useState<AudioSource | 'all'>('all');
@@ -346,6 +361,8 @@ export default function AudioLibrary() {
       (!trendOnly || t.trending)
     );
   });
+  const uploadingCount = tracks.filter((t) => isFileUploading('audio', t.id)).length;
+  const failedCount = tracks.filter((t) => t.fileBlob && !t.fileUrl && !isFileUploading('audio', t.id)).length;
 
   const openNew = () => {
     setEditing(null);
@@ -357,7 +374,9 @@ export default function AudioLibrary() {
       <PageHeader
         title="Audio library"
         emoji="🎧"
-        subtitle={`${tracks.length} tracks · ${tracks.filter((t) => t.trending).length} trending · ${tracks.filter((t) => t.license === 'unknown').length} need a licence check`}
+        subtitle={`${tracks.length} tracks · ${tracks.filter((t) => t.trending).length} trending · ${tracks.filter((t) => t.license === 'unknown').length} need a licence check${
+          uploadingCount ? ` · ${uploadingCount} uploading…` : failedCount ? ` · ${failedCount} upload failed` : ''
+        }`}
         actions={
           <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={openNew}>
             Add track
