@@ -10,7 +10,7 @@ Everything is stored privately in your browser (IndexedDB), so it works offline.
 
 | Area | What you get |
 |---|---|
-| 🏠 **Dashboard** | Greeting, weekly-goal ring, creating streak, KPI tiles with sparklines, pipeline at a glance, up-next timeline, today's tasks, editing desk, upload status, top performer, achievements |
+| 🏠 **Dashboard** | Greeting, weekly-goal ring, creating streak, KPI tiles with sparklines, pipeline at a glance, up-next timeline, today's tasks |
 | 🎬 **Pipeline** | Drag-and-drop kanban (Idea → Scripting → Shooting → Editing → Ready → Published, confetti on publish) · **Editing desk** (rough cut → colour → sound → review → exported) · **Upload tracker** per platform (not started / scheduled / uploading / live / failed) |
 | 📄 **Content details** | Drawer with overview, shot list, editing status, script, attached audio and media, **recipe card** (turns into a caption in one click), per-platform upload status and links, caption with character limits and hashtag sets, stats |
 | 🗓️ **Planner** | Month calendar: drag shoots, publishes, tasks and brand deadlines to reschedule them · agenda view |

@@ -1,6 +1,6 @@
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Clapperboard, Lightbulb, ListTodo, Menu as MenuIcon, Moon, Plus, Search, Sun } from 'lucide-react';
+import { Clapperboard, Lightbulb, ListTodo, Menu as MenuIcon, Moon, Plus, Search, Sun } from 'lucide-react';
 import { useUI } from '../../store/ui';
 import { Button, Kbd } from '../ui/primitives';
 import { Menu, MenuItem, MenuLabel } from '../ui/overlays';
@@ -81,14 +81,6 @@ export default function Topbar() {
             </MenuItem>
           </Menu>
           <ThemeToggle />
-          <Link
-            to="/updates"
-            aria-label="Updates & notifications"
-            className="focus-ring relative hidden h-10 w-10 place-items-center rounded-xl text-stone-600 transition hover:bg-stone-900/[0.06] dark:text-stone-300 dark:hover:bg-white/[0.08] sm:grid"
-          >
-            <Bell className="h-[18px] w-[18px]" />
-            <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-brand ring-2 ring-cream-50 dark:ring-espresso-900" />
-          </Link>
         </div>
       </div>
     </header>

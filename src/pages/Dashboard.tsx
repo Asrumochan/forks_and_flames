@@ -2,19 +2,19 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Clapperboard, Eye, Lightbulb, ListTodo, Lock, MonitorPlay, Plus, Sparkles, Zap } from 'lucide-react';
-import { format, getDayOfYear, parseISO, subDays } from 'date-fns';
+import { ArrowRight, Eye, Lightbulb, ListTodo, Plus, Sparkles, Zap } from 'lucide-react';
+import { format, parseISO, subDays } from 'date-fns';
 import { changeRatio, StatTile } from '../components/charts/StatTile';
-import { DateChip, PlatformIcon, UploadStateChip, ContentThumb } from '../components/ui/domain';
+import { DateChip } from '../components/ui/domain';
 import { AnimatedCheck, fadeUp, ProgressBar, ProgressRing, stagger } from '../components/ui/motion';
 import { Button, Card, CardHeader } from '../components/ui/primitives';
 import { toggleTask } from '../lib/actions';
-import { dailySeries, groupPairs, latestSnapshots, perContent, sumTotals, totalsBetween } from '../lib/analytics';
-import { COLLAB_STATUS_MAP, EDIT_STEP_MAP, QUOTES, STAGES } from '../lib/constants';
+import { dailySeries, groupPairs, totalsBetween } from '../lib/analytics';
+import { COLLAB_STATUS_MAP, STAGES } from '../lib/constants';
 import { db } from '../lib/db';
-import { useAudio, useCollabs, useContents, useMetrics, useScripts, useSettings, useTasks, useTrips } from '../lib/hooks';
+import { useCollabs, useContents, useMetrics, useSettings, useTasks } from '../lib/hooks';
 import type { Activity } from '../lib/types';
-import { addDaysStr, cn, daysUntil, formatCount, friendlyDate, greeting, pct, timeAgo, toDateStr, todayStr } from '../lib/utils';
+import { addDaysStr, cn, daysUntil, formatCount, friendlyDate, greeting, toDateStr, todayStr } from '../lib/utils';
 import { useUI } from '../store/ui';
 
 export default function Dashboard() {
@@ -22,14 +22,10 @@ export default function Dashboard() {
   const contents = useContents();
   const tasks = useTasks();
   const metrics = useMetrics();
-  const scripts = useScripts();
   const collabs = useCollabs();
-  const trips = useTrips();
-  const audio = useAudio();
   const activity = useLiveQuery(() => db.activity.orderBy('createdAt').reverse().limit(60).toArray(), [], [] as Activity[]);
   const openContent = useUI((s) => s.openContent);
   const openQuickAdd = useUI((s) => s.openQuickAdd);
-  const openTeleprompter = useUI((s) => s.openTeleprompter);
   const today = todayStr();
 
   // ───────── KPIs ─────────
@@ -71,13 +67,6 @@ export default function Dashboard() {
     return events.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7);
   }, [contents, collabs]);
 
-  const editing = contents.filter((c) => c.stage === 'edit').sort((a, b) => (a.publishDate ?? '9').localeCompare(b.publishDate ?? '9'));
-  const uploads = contents
-    .filter((c) => c.stage === 'ready' || (c.stage === 'published' && (c.publishedAt ?? '') >= subDays(new Date(), 14).toISOString()))
-    .slice(0, 5);
-  const perf = useMemo(() => perContent(contents, latestSnapshots(metrics)), [contents, metrics]);
-  const top = perf[0];
-
   // ───────── Streak & goal ─────────
   const streak = useMemo(() => {
     const days = new Set(activity.filter((a) => a.kind !== 'other').map((a) => toDateStr(parseISO(a.createdAt))));
@@ -95,37 +84,11 @@ export default function Dashboard() {
   const publishedThisWeek = contents.filter((c) => c.stage === 'published' && (c.publishedAt?.slice(0, 10) ?? c.publishDate ?? '') >= weekStart).length;
   const goal = Math.max(1, settings.weeklyGoal);
 
-  const lifetime = sumTotals(latestSnapshots(metrics));
-  const achievements = [
-    { emoji: '🎬', label: 'First upload', done: contents.some((c) => c.stage === 'published') },
-    { emoji: '🔥', label: '3-day streak', done: streak >= 3 },
-    { emoji: '✅', label: '10 tasks done', done: tasks.filter((t) => t.done).length >= 10 },
-    { emoji: '✍️', label: 'Wordsmith', done: scripts.length >= 3 },
-    { emoji: '🌍', label: 'Globetrotter', done: trips.length >= 2 },
-    { emoji: '💯', label: '100K views', done: lifetime.views >= 100000 },
-    { emoji: '💰', label: 'Paid creator', done: collabs.some((c) => c.status === 'paid') },
-    { emoji: '🎧', label: 'Sound curator', done: audio.length >= 5 },
-  ];
-
-  const quote = QUOTES[getDayOfYear(new Date()) % QUOTES.length];
-  const latestScript = scripts[0];
-
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
       {/* ───────── Hero ───────── */}
       <div className="grid gap-6 xl:grid-cols-3">
         <motion.section variants={fadeUp} className="glass relative overflow-hidden rounded-[2rem] p-6 sm:p-8 xl:col-span-2">
-          <div aria-hidden className="pointer-events-none absolute -right-4 top-4 hidden select-none sm:block">
-            {['🍜', '✈️', '📸', '🌶️', '🏝️'].map((e, i) => (
-              <span
-                key={e}
-                className="absolute animate-float text-5xl opacity-80"
-                style={{ right: [20, 120, 60, 170, 0][i], top: [0, 40, 110, 150, 190][i], animationDelay: `${i * -0.9}s` }}
-              >
-                {e}
-              </span>
-            ))}
-          </div>
           <div className="relative max-w-xl">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand">{format(new Date(), 'EEEE · d MMMM')}</p>
             <h1 className="mt-2 font-display text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">
@@ -145,7 +108,6 @@ export default function Dashboard() {
                 </>
               )}
             </p>
-            <blockquote className="mt-5 border-l-4 border-brand/40 pl-4 font-hand text-2xl leading-snug text-stone-600 dark:text-stone-300">“{quote}”</blockquote>
             <div className="mt-6 flex flex-wrap gap-2">
               <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => openQuickAdd('content')}>
                 New content
@@ -156,11 +118,6 @@ export default function Dashboard() {
               <Button icon={<Lightbulb className="h-4 w-4" />} onClick={() => openQuickAdd('idea')}>
                 Capture idea
               </Button>
-              {latestScript && (
-                <Button variant="ghost" icon={<MonitorPlay className="h-4 w-4" />} onClick={() => openTeleprompter(latestScript.id)}>
-                  Teleprompter
-                </Button>
-              )}
             </div>
           </div>
         </motion.section>
@@ -343,137 +300,6 @@ export default function Dashboard() {
                 </div>
               )}
             </ul>
-          </Card>
-        </motion.div>
-      </div>
-
-      {/* ───────── Editing / Uploads / Top ───────── */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <motion.div variants={fadeUp}>
-          <Card className="h-full pb-4">
-            <CardHeader title="Editing desk" subtitle={`${editing.length} in the edit bay`} icon={<span>✂️</span>} />
-            <div className="mt-4 space-y-3 px-5">
-              {editing.length === 0 && <p className="muted py-4 text-sm">Nothing being edited right now.</p>}
-              {editing.slice(0, 4).map((c) => (
-                <button key={c.id} type="button" onClick={() => openContent(c.id)} className="w-full rounded-2xl p-3 text-left transition-colors hover:bg-stone-900/[0.03] dark:hover:bg-white/[0.04]">
-                  <div className="flex items-center gap-3">
-                    <ContentThumb emoji={c.emoji} category={c.category} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">{c.title}</p>
-                      <p className="muted text-xs">
-                        {EDIT_STEP_MAP[c.editing.step].emoji} {EDIT_STEP_MAP[c.editing.step].label} · {c.editing.progress}%
-                      </p>
-                    </div>
-                    <DateChip date={c.publishDate} />
-                  </div>
-                  <ProgressBar value={c.editing.progress} className="mt-2.5 h-1.5" label={`${c.title} editing progress`} />
-                </button>
-              ))}
-            </div>
-          </Card>
-        </motion.div>
-
-        <motion.div variants={fadeUp}>
-          <Card className="h-full pb-4">
-            <CardHeader title="Upload status" subtitle="Ready & recently published" icon={<span>🚀</span>} />
-            <div className="mt-4 space-y-2 px-5">
-              {uploads.length === 0 && <p className="muted py-4 text-sm">Nothing queued for upload.</p>}
-              {uploads.map((c) => (
-                <button key={c.id} type="button" onClick={() => openContent(c.id)} className="w-full rounded-2xl p-3 text-left transition-colors hover:bg-stone-900/[0.03] dark:hover:bg-white/[0.04]">
-                  <p className="truncate text-sm font-semibold">
-                    {c.emoji} {c.title}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {c.uploads.map((u) => (
-                      <span key={u.platform} className="inline-flex items-center gap-1">
-                        <PlatformIcon platform={u.platform} className="text-xs" />
-                        <UploadStateChip state={u.state} />
-                      </span>
-                    ))}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </Card>
-        </motion.div>
-
-        <motion.div variants={fadeUp}>
-          <Card className="relative h-full overflow-hidden p-5">
-            <div aria-hidden className="absolute -right-8 -top-8 text-[120px] opacity-10">🏆</div>
-            <p className="text-sm font-semibold text-stone-500 dark:text-stone-400">Top performer</p>
-            {top ? (
-              <button type="button" onClick={() => openContent(top.item.id)} className="relative mt-3 block w-full text-left">
-                <div className="flex items-center gap-3">
-                  <ContentThumb emoji={top.item.emoji} category={top.item.category} size="lg" />
-                  <p className="font-display text-xl font-semibold leading-tight">{top.item.title}</p>
-                </div>
-                <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-                  {[
-                    { l: 'Views', v: formatCount(top.totals.views) },
-                    { l: 'Saves', v: formatCount(top.totals.saves) },
-                    { l: 'ER', v: pct(top.totals.rate) },
-                  ].map((s) => (
-                    <div key={s.l} className="rounded-2xl bg-stone-900/[0.04] py-3 dark:bg-white/[0.05]">
-                      <p className="text-lg font-bold">{s.v}</p>
-                      <p className="muted text-[11px] font-semibold uppercase tracking-wider">{s.l}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-4 flex gap-1.5">
-                  {top.platforms.map((p) => (
-                    <PlatformIcon key={p} platform={p} className="text-base" />
-                  ))}
-                </div>
-              </button>
-            ) : (
-              <p className="muted mt-4 text-sm">Log views on a published post to crown your first champion.</p>
-            )}
-          </Card>
-        </motion.div>
-      </div>
-
-      {/* ───────── Activity + achievements ───────── */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <motion.div variants={fadeUp} className="lg:col-span-2">
-          <Card className="h-full pb-4">
-            <CardHeader title="Recent activity" subtitle="Your creative trail" icon={<Clapperboard className="h-4 w-4" />} />
-            <ul className="mt-4 space-y-0.5 px-5">
-              {activity.length === 0 && <p className="muted py-4 text-sm">Your activity will show up here.</p>}
-              {activity.slice(0, 8).map((a) => (
-                <li key={a.id} className="flex items-center gap-3 rounded-xl px-2 py-2">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-stone-900/[0.04] text-sm dark:bg-white/[0.06]">{a.emoji}</span>
-                  <span className="flex-1 truncate text-sm">{a.text}</span>
-                  <span className="muted shrink-0 text-xs">{timeAgo(a.createdAt)}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </motion.div>
-        <motion.div variants={fadeUp}>
-          <Card className="h-full p-5">
-            <p className="text-[15px] font-bold">Achievements</p>
-            <p className="muted text-xs">
-              {achievements.filter((a) => a.done).length} of {achievements.length} unlocked
-            </p>
-            <div className="mt-4 grid grid-cols-4 gap-2">
-              {achievements.map((a, i) => (
-                <motion.div
-                  key={a.label}
-                  initial={{ scale: 0.6, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ delay: 0.2 + i * 0.05, type: 'spring', stiffness: 300 }}
-                  title={`${a.label}${a.done ? ' — unlocked' : ' — locked'}`}
-                  className={cn(
-                    'relative flex aspect-square flex-col items-center justify-center rounded-2xl text-2xl',
-                    a.done ? 'bg-gradient-to-br from-brand/20 to-brand-2/20 ring-1 ring-brand/30' : 'bg-stone-900/[0.04] grayscale dark:bg-white/[0.04]',
-                  )}
-                >
-                  <span className={cn(!a.done && 'opacity-40')}>{a.emoji}</span>
-                  {!a.done && <Lock className="absolute bottom-1.5 right-1.5 h-3 w-3 text-stone-400" />}
-                  <span className="mt-1 px-1 text-center text-[9px] font-semibold leading-tight text-stone-600 dark:text-stone-300">{a.label}</span>
-                </motion.div>
-              ))}
-            </div>
           </Card>
         </motion.div>
       </div>

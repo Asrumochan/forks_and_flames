@@ -2,12 +2,10 @@ import { useMemo } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { endOfWeek, parseISO, startOfWeek } from 'date-fns';
-import { useContents, useSettings, useTasks } from '../../lib/hooks';
+import { useSettings, useTasks } from '../../lib/hooks';
 import { cn, todayStr } from '../../lib/utils';
 import { useUI } from '../../store/ui';
 import { Drawer } from '../ui/overlays';
-import { ProgressBar } from '../ui/motion';
 import { NAV_GROUPS, SETTINGS_ITEM, type NavItem } from './nav';
 
 export function Logo({ collapsed }: { collapsed?: boolean }) {
@@ -75,7 +73,6 @@ function NavRow({ item, active, collapsed, layoutId, badge, onNavigate }: {
 function SidebarContent({ collapsed, layoutId, onNavigate }: { collapsed?: boolean; layoutId: string; onNavigate?: () => void }) {
   const { pathname } = useLocation();
   const tasks = useTasks();
-  const contents = useContents();
   const settings = useSettings();
   const toggleSidebar = useUI((s) => s.toggleSidebar);
 
@@ -84,20 +81,7 @@ function SidebarContent({ collapsed, layoutId, onNavigate }: { collapsed?: boole
     return tasks.filter((t) => !t.done && t.dueDate && t.dueDate <= today).length;
   }, [tasks]);
 
-  const publishedThisWeek = useMemo(() => {
-    const start = startOfWeek(new Date(), { weekStartsOn: 1 });
-    const end = endOfWeek(new Date(), { weekStartsOn: 1 });
-    return contents.filter((c) => {
-      if (c.stage !== 'published') return false;
-      const raw = c.publishedAt ?? c.publishDate;
-      if (!raw) return false;
-      const d = parseISO(raw);
-      return d >= start && d <= end;
-    }).length;
-  }, [contents]);
-
   const isActive = (to: string) => (to === '/' ? pathname === '/' : pathname.startsWith(to));
-  const goal = Math.max(1, settings.weeklyGoal);
 
   return (
     <div className="flex h-full flex-col">
@@ -128,20 +112,6 @@ function SidebarContent({ collapsed, layoutId, onNavigate }: { collapsed?: boole
       </nav>
 
       <div className="space-y-2 px-3 pb-4">
-        {!collapsed && (
-          <div className="rounded-2xl bg-gradient-to-br from-brand/15 to-brand-2/10 p-3.5 ring-1 ring-brand/15">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span>🎯 Weekly goal</span>
-              <span className="tabular">
-                {publishedThisWeek}/{goal} posts
-              </span>
-            </div>
-            <ProgressBar value={(publishedThisWeek / goal) * 100} className="mt-2 h-1.5" label="Weekly posting goal" />
-            <p className="muted mt-1.5 text-[11px]">
-              {publishedThisWeek >= goal ? 'Goal smashed — take a chai break ☕' : `${goal - publishedThisWeek} more to hit your goal`}
-            </p>
-          </div>
-        )}
         <NavRow item={SETTINGS_ITEM} active={isActive('/settings')} collapsed={collapsed} layoutId={layoutId} onNavigate={onNavigate} />
         <div className={cn('flex items-center gap-2.5 rounded-xl px-2 py-1.5', collapsed && 'flex-col')}>
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-lg shadow-soft dark:bg-white/10">{settings.avatar}</div>

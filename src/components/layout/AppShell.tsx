@@ -4,7 +4,6 @@ import { cn } from '../../lib/utils';
 import { useUI } from '../../store/ui';
 import ContentDrawer from '../content/ContentDrawer';
 import Teleprompter from '../scripts/Teleprompter';
-import AnimatedBackground from './AnimatedBackground';
 import CommandPalette from './CommandPalette';
 import Onboarding from './Onboarding';
 import QuickAdd from './QuickAdd';
@@ -56,7 +55,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="relative min-h-screen">
-      <AnimatedBackground />
       <Sidebar />
       <div className={cn('relative z-10 transition-[padding] duration-300', collapsed ? 'lg:pl-[88px]' : 'lg:pl-[268px]')}>
         <Topbar />
