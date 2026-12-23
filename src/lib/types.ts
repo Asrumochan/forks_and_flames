@@ -84,6 +84,7 @@ export interface ContentItem {
   title: string;
   description?: string;
   emoji: string;
+  coverUrl?: string;
   category: Category;
   format: Format;
   stage: Stage;

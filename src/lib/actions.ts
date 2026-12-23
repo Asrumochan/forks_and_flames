@@ -55,14 +55,7 @@ export async function saveSettings(changes: Partial<AppSettings>) {
 // ───────────────────────── Generic delete with undo ─────────────────────────
 export async function deleteWithUndo<T extends { id: string }>(table: Table<T>, item: T, label: string) {
   await table.delete(item.id);
-  toast(`Deleted ${label}`, {
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        void table.put(item);
-      },
-    },
-  });
+  toast.success(`Deleted ${label}`);
 }
 
 // ───────────────────────── Content ─────────────────────────

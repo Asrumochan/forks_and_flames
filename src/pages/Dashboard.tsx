@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronRight, Plus } from 'lucide-react';
+import { Camera, ChevronRight, Loader2, Plus } from 'lucide-react';
 import { ContentThumb, DateChip, StagePill } from '../components/ui/domain';
 import { AnimatedCheck, EmptyState, ProgressBar, Segmented } from '../components/ui/motion';
 import { Button, Card } from '../components/ui/primitives';
-import { toggleTask, videoProgress } from '../lib/actions';
+import { toggleTask, updateContent, videoProgress } from '../lib/actions';
+import { uploadFile } from '../lib/api';
+import { uploadProblem } from '../lib/config';
 import { useContents, useSettings, useStages, useTasks } from '../lib/hooks';
+import { toast } from '../lib/toast';
 import type { ContentItem, Task } from '../lib/types';
 import { cn, greeting, todayStr } from '../lib/utils';
 import { useUI } from '../store/ui';
@@ -24,37 +27,72 @@ function nextDate(item: ContentItem, order: StageOrder): { date?: string; label:
 
 function VideoRow({ item, tasks, order }: { item: ContentItem; tasks: Task[]; order: StageOrder }) {
   const openContent = useUI((s) => s.openContent);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { done, total } = videoProgress(item, tasks);
   const uploaded = item.stage === 'published';
   const next = tasks.filter((t) => !t.done).sort((a, b) => a.order - b.order)[0];
   const date = nextDate(item, order);
+  const onPickCover = async (file?: File) => {
+    if (!file) return;
+    const problem = uploadProblem(file);
+    if (problem) {
+      toast.error('That photo is too big', { description: problem });
+      return;
+    }
+    setUploading(true);
+    const toastId = toast.loading('Uploading video icon…');
+    try {
+      const { url } = await uploadFile(`cover-${item.id}`, file, file.name);
+      await updateContent(item.id, { coverUrl: url });
+      toast.success('Video icon updated', { id: toastId });
+    } catch (err) {
+      toast.error("Couldn't upload video icon", { id: toastId, description: (err as Error).message });
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-      <button
-        type="button"
-        onClick={() => openContent(item.id)}
+      <div
         className="flex w-full items-center gap-3 rounded-3xl bg-white/70 p-3 text-left ring-1 ring-stone-200/70 transition hover:bg-white active:scale-[0.99] dark:bg-white/[0.04] dark:ring-white/10 dark:hover:bg-white/[0.07] sm:p-4"
       >
-        <ContentThumb emoji={item.emoji} category={item.category} />
-        <div className="min-w-0 flex-1">
-          <p className={cn('truncate font-semibold', uploaded && 'text-stone-500 dark:text-stone-400')}>{item.title}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <StagePill stage={item.stage} />
-            {!uploaded && <DateChip date={date.date} prefix={date.label} />}
-          </div>
-          {total > 0 && (
-            <div className="mt-2 flex items-center gap-2">
-              <ProgressBar value={(done / total) * 100} className="h-1.5" label={`${item.title}: ${done} of ${total} done`} />
-              <span className="tabular shrink-0 text-[11px] font-semibold text-stone-500">
-                {done}/{total}
-              </span>
+        <button type="button" onClick={() => openContent(item.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <ContentThumb emoji={item.emoji} coverUrl={item.coverUrl} category={item.category} />
+          <div className="min-w-0 flex-1">
+            <p className={cn('truncate font-semibold', uploaded && 'text-stone-500 dark:text-stone-400')}>{item.title}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <StagePill stage={item.stage} />
+              {!uploaded && <DateChip date={date.date} prefix={date.label} />}
             </div>
-          )}
-          {!uploaded && next && <p className="muted mt-1.5 truncate text-xs">Next: {next.title}</p>}
+            {total > 0 && (
+              <div className="mt-2 flex items-center gap-2">
+                <ProgressBar value={(done / total) * 100} className="h-1.5" label={`${item.title}: ${done} of ${total} done`} />
+                <span className="tabular shrink-0 text-[11px] font-semibold text-stone-500">
+                  {done}/{total}
+                </span>
+              </div>
+            )}
+            {!uploaded && next && <p className="muted mt-1.5 truncate text-xs">Next: {next.title}</p>}
+          </div>
+        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="focus-ring grid h-8 w-8 place-items-center rounded-lg text-stone-500 transition hover:bg-stone-900/5 hover:text-brand dark:text-stone-300 dark:hover:bg-white/10"
+            onClick={() => fileInputRef.current?.click()}
+            aria-label={`Pick icon for ${item.title}`}
+            title="Pick icon"
+            disabled={uploading}
+          >
+            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+          </button>
+          <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onPickCover(e.target.files?.[0])} />
+          <ChevronRight className="h-4 w-4 shrink-0 text-stone-400" />
         </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-stone-400" />
-      </button>
+      </div>
     </motion.li>
   );
 }

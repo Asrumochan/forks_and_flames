@@ -438,7 +438,7 @@ function EditingView({ items }: { items: ContentItem[] }) {
             <Card className="p-4 sm:p-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
                 <button type="button" onClick={() => openContent(c.id)} className="flex min-w-0 items-center gap-3 text-left lg:w-72">
-                  <ContentThumb emoji={c.emoji} category={c.category} />
+                  <ContentThumb emoji={c.emoji} coverUrl={c.coverUrl} category={c.category} />
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{c.title}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">

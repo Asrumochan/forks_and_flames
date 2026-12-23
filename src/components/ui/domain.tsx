@@ -111,11 +111,27 @@ export function UploadStateChip({ state, className }: { state: UploadState; clas
 }
 
 /** Square emoji tile on the category gradient — the visual "cover" of a content item. */
-export function ContentThumb({ emoji, category, size = 'md', className }: { emoji: string; category: Category; size?: 'sm' | 'md' | 'lg'; className?: string }) {
+export function ContentThumb({
+  emoji,
+  category,
+  coverUrl,
+  size = 'md',
+  className,
+}: {
+  emoji: string;
+  category: Category;
+  coverUrl?: string;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}) {
   const sizes = { sm: 'h-9 w-9 text-lg rounded-xl', md: 'h-12 w-12 text-2xl rounded-2xl', lg: 'h-16 w-16 text-4xl rounded-3xl' };
+  const thumb =
+    coverUrl && coverUrl.includes('res.cloudinary.com/') && coverUrl.includes('/image/upload/')
+      ? coverUrl.replace('/image/upload/', '/image/upload/c_fill,w_480,h_480,q_auto,f_auto/')
+      : coverUrl;
   return (
-    <div className={cn('grid shrink-0 place-items-center bg-gradient-to-br shadow-inner', CATEGORY_MAP[category].gradient, sizes[size], className)}>
-      <span className="drop-shadow-sm">{emoji}</span>
+    <div className={cn('grid shrink-0 place-items-center overflow-hidden bg-gradient-to-br shadow-inner', CATEGORY_MAP[category].gradient, sizes[size], className)}>
+      {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" /> : <span className="drop-shadow-sm">{emoji}</span>}
     </div>
   );
 }

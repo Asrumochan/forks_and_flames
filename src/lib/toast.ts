@@ -70,10 +70,16 @@ export function setSaveWaiter(fn: () => Promise<boolean> | null) {
 function success(title: string, options: ToastOptions = {}): string {
   const pending = waitForSaves();
   if (!pending) return show('success', title, options);
-  const id = String(options.id ?? `toast-${++seq}`);
+  const current = useHud.getState().item;
+  const id = String(options.id ?? (current?.kind === 'loading' ? current.id : `toast-${++seq}`));
+  if (!current || current.id !== id || current.kind !== 'loading') {
+    show('loading', 'Saving…', { id });
+  }
   void pending.then((saved) => {
     if (saved) show('success', title, { ...options, id });
     else show('error', 'Not saved yet', { id, description: "It'll be saved automatically once the server is reachable." });
+  }).catch((err) => {
+    show('error', 'Not saved yet', { id, description: (err as Error)?.message || "It'll be saved automatically once the server is reachable." });
   });
   return id;
 }

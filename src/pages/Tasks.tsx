@@ -305,7 +305,7 @@ export default function Tasks() {
                   .slice(0, 3)
                   .map((c) => (
                     <div key={c.id} className="flex items-center gap-3">
-                      <ContentThumb emoji={c.emoji} category={c.category} size="sm" />
+                      <ContentThumb emoji={c.emoji} coverUrl={c.coverUrl} category={c.category} size="sm" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{c.title}</p>
                         <p className="muted text-xs">{c.shots.filter((s) => s.done).length}/{c.shots.length} shots planned done</p>
