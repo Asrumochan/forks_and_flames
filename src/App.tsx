@@ -1,11 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import AppShell, { useThemeController } from './components/layout/AppShell';
+import { Button } from './components/ui/primitives';
 import { fetchMe, useAuth } from './lib/auth';
-import { useSettings } from './lib/hooks';
-import { apiBase } from './lib/notify';
-import { isSyncedDevice, startSync } from './lib/sync';
+import { loadStudio } from './lib/studio';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
 
@@ -18,8 +17,6 @@ const Ideas = lazy(() => import('./pages/Ideas'));
 const AudioLibrary = lazy(() => import('./pages/AudioLibrary'));
 const MediaVault = lazy(() => import('./pages/MediaVault'));
 const Trips = lazy(() => import('./pages/Trips'));
-const Collabs = lazy(() => import('./pages/Collabs'));
-const Updates = lazy(() => import('./pages/Updates'));
 const Settings = lazy(() => import('./pages/Settings'));
 
 function PageLoader() {
@@ -55,8 +52,6 @@ function AnimatedRoutes() {
             <Route path="/audio" element={<AudioLibrary />} />
             <Route path="/media" element={<MediaVault />} />
             <Route path="/trips" element={<Trips />} />
-            <Route path="/collabs" element={<Collabs />} />
-            <Route path="/updates" element={<Updates />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -69,49 +64,74 @@ function AnimatedRoutes() {
 // '/' locally, '/<repo>/' on GitHub Pages (set by `vite build --base`).
 const ROUTER_BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '');
 
-/** Shows the login screen until there is a session; re-validates (and renews) a saved session on load. */
+function Splash({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid min-h-screen place-items-center px-6 text-center">
+      <div className="flex max-w-sm flex-col items-center gap-3">{children}</div>
+    </div>
+  );
+}
+
+/** Shows the login screen until there is a session, then loads the studio from the server. */
 function AuthGate() {
   useThemeController();
   const token = useAuth((s) => s.token);
-  const base = apiBase(useSettings());
-  const [firstSyncDone, setFirstSyncDone] = useState(false);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
+  // Renews a saved session once per sign-in, so it stays valid for a year after the last visit.
   useEffect(() => {
     if (!token) return;
     let alive = true;
-    fetchMe(base)
+    fetchMe()
       .then(({ token: fresh, user }) => alive && useAuth.getState().signIn(fresh ?? token, user))
       .catch((err: Error & { status?: number }) => {
-        // Only a rejected session signs you out; being offline or a sleeping server keeps you in.
         if (alive && err.status === 401) useAuth.getState().signOut();
       });
     return () => {
       alive = false;
     };
-    // Validate once per session (and again if the server URL changes), not on every token refresh.
-  }, [base, !!token]);
+  }, [!!token]);
 
+  // Everything lives in MongoDB: load it after signing in (and again on "Try again").
   useEffect(() => {
     if (!token) return;
     let alive = true;
-    startSync()
-      .catch((err) => console.warn('Studio sync failed; using the data on this device for now.', err))
-      .finally(() => alive && setFirstSyncDone(true));
+    setState('loading');
+    loadStudio().then(
+      () => alive && setState('ready'),
+      (err: Error) => {
+        if (!alive) return;
+        setError(err.message);
+        setState('error');
+      },
+    );
     return () => {
       alive = false;
+      setState('loading');
     };
-  }, [!!token]);
+  }, [!!token, attempt]);
 
   if (!token) return <Login />;
-  // A new device waits for the account's data so it doesn't start from an empty studio.
-  if (!isSyncedDevice() && !firstSyncDone) {
+  if (state === 'loading') {
     return (
-      <div className="grid min-h-screen place-items-center px-6 text-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand/20 border-t-brand" />
-          <p className="muted text-sm">Loading your studio… the server may need up to a minute to wake up.</p>
-        </div>
-      </div>
+      <Splash>
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand/20 border-t-brand" />
+        <p className="muted text-sm">Loading your studio… the server may need up to a minute to wake up.</p>
+      </Splash>
+    );
+  }
+  if (state === 'error') {
+    return (
+      <Splash>
+        <p className="text-4xl">🍳</p>
+        <p className="font-display text-xl font-semibold">Couldn't load your studio</p>
+        <p className="muted text-sm">{error}</p>
+        <Button variant="primary" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </Button>
+      </Splash>
     );
   }
   return (

@@ -1,10 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../../lib/live';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { ChevronDown, Clipboard, ExternalLink, Hash, Link2, ListPlus, MonitorPlay, Music2, Plus, Rocket, Trash2, Wand2, X } from 'lucide-react';
-import { addStarterTodos, createTask, deleteWithUndo, logActivity, setContentStage, toggleTask, uploadsFor } from '../../lib/actions';
+import { addStarterTodos, createTask, deleteWithUndo, setContentStage, toggleTask, uploadsFor } from '../../lib/actions';
 import { AUDIO_SOURCE_MAP, FORMATS, PLATFORMS, PLATFORM_MAP, PRIORITIES, UPLOAD_STATES } from '../../lib/constants';
 import { db, patchRow } from '../../lib/db';
 import { useAudio } from '../../lib/hooks';
@@ -652,7 +652,6 @@ export function ScriptSection({ item }: { item: ContentItem }) {
       updatedAt: nowISO(),
     };
     await db.scripts.add(script);
-    await logActivity('✍️', `Started a script for “${item.title}”`, 'script');
     openInStudio(script.id);
   };
 

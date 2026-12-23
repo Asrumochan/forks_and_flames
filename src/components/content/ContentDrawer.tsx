@@ -1,10 +1,11 @@
 import { useRef } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../../lib/live';
 import { motion } from 'framer-motion';
 import { Copy, Loader2, MoreHorizontal, Trash2, X } from 'lucide-react';
 import { createContent, deleteContent, setContentStage, updateContent, videoProgress } from '../../lib/actions';
-import { CATEGORY_MAP, CONTENT_EMOJIS, STAGES, STAGE_IDS } from '../../lib/constants';
+import { CATEGORY_MAP, CONTENT_EMOJIS } from '../../lib/constants';
 import { db } from '../../lib/db';
+import { useStages } from '../../lib/hooks';
 import type { ContentItem, Task } from '../../lib/types';
 import { cn, timeAgo } from '../../lib/utils';
 import { useUI } from '../../store/ui';
@@ -51,19 +52,20 @@ export default function ContentDrawer() {
 }
 
 function StageStepper({ item }: { item: ContentItem }) {
-  const idx = STAGE_IDS.indexOf(item.stage);
+  const stages = useStages();
+  const idx = stages.findIndex((s) => s.id === item.stage);
   return (
     <div className="relative mt-6">
       <div className="absolute left-[18px] right-[18px] top-[17px] h-[3px] rounded-full bg-white/60 dark:bg-white/10">
         <motion.div
           className="h-full rounded-full bg-stone-900/75 dark:bg-white/80"
           initial={false}
-          animate={{ width: `${(idx / (STAGES.length - 1)) * 100}%` }}
+          animate={{ width: `${(Math.max(0, idx) / Math.max(1, stages.length - 1)) * 100}%` }}
           transition={{ type: 'spring', stiffness: 160, damping: 22 }}
         />
       </div>
       <div className="relative flex items-start justify-between">
-        {STAGES.map((s, i) => {
+        {stages.map((s, i) => {
           const active = i === idx;
           return (
             <button

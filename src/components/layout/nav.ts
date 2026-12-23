@@ -1,9 +1,7 @@
 import {
-  BellRing,
   CalendarDays,
   ChefHat,
   Clapperboard,
-  Handshake,
   Images,
   Lightbulb,
   ListTodo,
@@ -39,13 +37,6 @@ export const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { to: '/audio', label: 'Audio', icon: Music2, keywords: 'music sound tracks' },
       { to: '/media', label: 'Media', icon: Images, keywords: 'images videos photos links upload' },
       { to: '/trips', label: 'Trips', icon: MapIcon, keywords: 'travel map packing itinerary' },
-    ],
-  },
-  {
-    group: 'Grow',
-    items: [
-      { to: '/collabs', label: 'Collabs', icon: Handshake, keywords: 'brand deals sponsorship money' },
-      { to: '/updates', label: 'Updates', icon: BellRing, keywords: 'email sms whatsapp notifications' },
     ],
   },
 ];

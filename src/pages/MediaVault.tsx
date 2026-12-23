@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
 import Lightbox, { type Slide } from 'yet-another-react-lightbox';
@@ -6,13 +6,14 @@ import Video from 'yet-another-react-lightbox/plugins/video';
 import Zoom from 'yet-another-react-lightbox/plugins/zoom';
 import 'yet-another-react-lightbox/styles.css';
 import ReactPlayer from 'react-player';
-import { Download, ExternalLink, HardDrive, Heart, Link2, MoreHorizontal, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
+import { Download, ExternalLink, Heart, Link2, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import MediaThumb, { mediaSrc } from '../components/media/MediaThumb';
-import { EmptyState, PageHeader, ProgressBar, Segmented } from '../components/ui/motion';
+import { EmptyState, PageHeader, Segmented } from '../components/ui/motion';
 import { Menu, MenuItem, MenuLabel, MenuSeparator, Modal } from '../components/ui/overlays';
-import { Button, Card, Chip, Field, Input, Select } from '../components/ui/primitives';
-import { deleteWithUndo, logActivity } from '../lib/actions';
+import { Button, Chip, Field, Input, Select } from '../components/ui/primitives';
+import { deleteWithUndo } from '../lib/actions';
+import { uploadProblem } from '../lib/config';
 import { db, patchRow } from '../lib/db';
 import { releaseBlobUrl, useContents, useMedia } from '../lib/hooks';
 import type { MediaAsset } from '../lib/types';
@@ -33,13 +34,6 @@ export default function MediaVault() {
   const [linkUrl, setLinkUrl] = useState('');
   const [linkName, setLinkName] = useState('');
   const [linkContent, setLinkContent] = useState('');
-  const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
-  const [persisted, setPersisted] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    void navigator.storage?.estimate?.().then((e) => setStorage({ usage: e.usage ?? 0, quota: e.quota ?? 0 }));
-    void navigator.storage?.persisted?.().then(setPersisted);
-  }, [media.length]);
 
   const filtered = useMemo(
     () =>
@@ -61,7 +55,11 @@ export default function MediaVault() {
   });
 
   const onDrop = async (files: File[]) => {
-    for (const f of files) {
+    const fitting = files.filter((f) => !uploadProblem(f));
+    for (const f of files.filter((f) => uploadProblem(f))) {
+      toast.error(`${f.name} is too big to upload`, { description: `${uploadProblem(f)} Add it as a link (Drive, YouTube…) instead.` });
+    }
+    for (const f of fitting) {
       await db.media.add({
         id: uid(),
         name: f.name,
@@ -75,10 +73,6 @@ export default function MediaVault() {
         favorite: false,
         createdAt: nowISO(),
       });
-    }
-    if (files.length) {
-      toast.success(`${files.length} file${files.length > 1 ? 's' : ''} saved to your vault 📸`);
-      await logActivity('📸', `Uploaded ${files.length} file${files.length > 1 ? 's' : ''} to the media vault`, 'media');
     }
   };
   const { getRootProps, getInputProps, isDragActive, open: browse } = useDropzone({ onDrop, accept: { 'image/*': [], 'video/*': [] }, noClick: true, noKeyboard: true });
@@ -109,7 +103,7 @@ export default function MediaVault() {
     else if (m.url) window.open(m.url, '_blank', 'noopener');
   };
 
-  const totalUploaded = media.reduce((s, m) => s + (m.size ?? 0), 0);
+  const totalUploaded = media.reduce((s, m) => s + (m.source === 'upload' ? m.size ?? 0 : 0), 0);
 
   return (
     <div {...getRootProps()} className="relative outline-none">
@@ -117,7 +111,7 @@ export default function MediaVault() {
       <PageHeader
         title="Media vault"
         emoji="📸"
-        subtitle={`${media.length} assets · ${bytes(totalUploaded)} of uploads stored privately in this browser`}
+        subtitle={`${media.length} assets · ${bytes(totalUploaded)} uploaded to your account`}
         actions={
           <>
             <Button icon={<Link2 className="h-4 w-4" />} onClick={() => setLinkOpen(true)}>
@@ -130,54 +124,20 @@ export default function MediaVault() {
         }
       />
 
-      <div className="mb-5 grid gap-4 lg:grid-cols-[1fr_320px]">
+      <div className="mb-5">
         <button
           type="button"
           onClick={browse}
-          className="group relative overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-brand via-brand-2 to-brand bg-[length:200%_100%] p-[2px] animate-gradient-x"
+          className="group relative w-full overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-brand via-brand-2 to-brand bg-[length:200%_100%] p-[2px] animate-gradient-x"
         >
           <div className="flex h-full flex-col items-center justify-center gap-2 rounded-[1.65rem] bg-cream-50/95 px-6 py-8 text-center transition group-hover:bg-cream-50/85 dark:bg-espresso-900/95 dark:group-hover:bg-espresso-900/80">
             <motion.div animate={{ y: [0, -6, 0] }} transition={{ duration: 2.4, repeat: Infinity }}>
               <UploadCloud className="h-9 w-9 text-brand" />
             </motion.div>
             <p className="font-display text-xl font-semibold">Drop photos & videos anywhere on this page</p>
-            <p className="muted text-sm">Thumbnails, B-roll, plating shots, location scouting — JPG, PNG, WEBP, MP4, MOV</p>
+            <p className="muted text-sm">Thumbnails, B-roll, plating shots · photos up to 10 MB, videos up to 100 MB</p>
           </div>
         </button>
-        <Card className="flex flex-col justify-center gap-3 p-5">
-          <div className="flex items-center gap-2 text-sm font-bold">
-            <HardDrive className="h-4 w-4 text-brand" /> Browser storage
-          </div>
-          {storage && storage.quota > 0 ? (
-            <>
-              <ProgressBar value={(storage.usage / storage.quota) * 100} label="Storage used" />
-              <p className="muted text-xs">
-                {bytes(storage.usage)} used of ~{bytes(storage.quota)} available
-              </p>
-            </>
-          ) : (
-            <p className="muted text-xs">Storage estimate unavailable in this browser.</p>
-          )}
-          {persisted === false && (
-            <Button
-              size="sm"
-              variant="soft"
-              icon={<ShieldCheck className="h-3.5 w-3.5" />}
-              onClick={async () => {
-                const ok = await navigator.storage?.persist?.();
-                setPersisted(!!ok);
-                toast[ok ? 'success' : 'message'](ok ? 'Files will not be auto-cleared by the browser 🛡️' : 'The browser declined — export a backup from Settings regularly.');
-              }}
-            >
-              Protect my files from auto-cleanup
-            </Button>
-          )}
-          {persisted && (
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-              <ShieldCheck className="h-3.5 w-3.5" /> Persistent storage on
-            </p>
-          )}
-        </Card>
       </div>
 
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -253,7 +213,7 @@ export default function MediaVault() {
                       }
                     >
                       <MenuItem icon={<Download />} onSelect={() => download(m)}>
-                        {m.blob ? 'Download' : 'Open link'}
+                        {m.source === 'upload' ? 'Download' : 'Open link'}
                       </MenuItem>
                       {m.url && (
                         <MenuItem icon={<ExternalLink />} onSelect={() => window.open(m.url, '_blank', 'noopener')}>

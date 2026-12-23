@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from './auth';
+import { DEFAULT_STAGES, STAGE_COLORS } from './constants';
 import { db, defaultSettings } from './db';
+import { useLiveQuery } from './live';
 import type {
   AppSettings,
   AudioTrack,
-  Collab,
   ContentItem,
   Idea,
   MediaAsset,
+  PipelineStage,
   Script,
+  Stage,
   Task,
   Trip,
 } from './types';
@@ -23,9 +25,28 @@ export const useScripts = () => useLiveQuery(() => db.scripts.orderBy('updatedAt
 export const useAudio = () => useLiveQuery(() => db.audio.orderBy('createdAt').reverse().toArray(), [], EMPTY as AudioTrack[]);
 export const useMedia = () => useLiveQuery(() => db.media.orderBy('createdAt').reverse().toArray(), [], EMPTY as MediaAsset[]);
 export const useIdeas = () => useLiveQuery(() => db.ideas.orderBy('createdAt').reverse().toArray(), [], EMPTY as Idea[]);
-export const useCollabs = () => useLiveQuery(() => db.collabs.toArray(), [], EMPTY as Collab[]);
 export const useTrips = () => useLiveQuery(() => db.trips.orderBy('createdAt').toArray(), [], EMPTY as Trip[]);
 
+// ───────────────────────── Pipeline stages ─────────────────────────
+export type StageView = PipelineStage & { dot: string; chip: string };
+
+const withColors = (s: PipelineStage): StageView => ({ ...s, ...(STAGE_COLORS[s.color] ?? STAGE_COLORS.stone) });
+const DEFAULT_VIEWS = DEFAULT_STAGES.map((s) => withColors({ ...s, createdAt: '' }));
+
+/** This account's pipeline stages in order (the defaults until they've loaded). */
+export function useStages(): StageView[] {
+  const rows = useLiveQuery(() => db.pipeline.orderBy('order').toArray(), [], EMPTY as PipelineStage[]);
+  return useMemo(() => (rows.length ? rows.map(withColors) : DEFAULT_VIEWS), [rows]);
+}
+
+/** Looks up a stage by id; a stage that no longer exists shows as "Unknown stage". */
+export function useStageLookup(): (id: Stage) => StageView {
+  const stages = useStages();
+  return useMemo(() => {
+    const byId = new Map(stages.map((s) => [s.id, s]));
+    return (id: Stage) => byId.get(id) ?? withColors({ id, label: 'Unknown stage', emoji: '❔', color: 'stone', order: 999, createdAt: '' });
+  }, [stages]);
+}
 /** `undefined` while loading, `null` if the user hasn't onboarded yet. */
 export function useSettingsRow() {
   return useLiveQuery(async () => (await db.settings.get('app')) ?? null, []);
@@ -41,8 +62,7 @@ export function useSettings(): AppSettings {
 }
 
 // ───────────────────────── Blob URLs ─────────────────────────
-// IndexedDB hands back a new Blob object on every query; caching by id keeps
-// thumbnails from flickering whenever an unrelated field changes.
+// Object URLs for files that are still uploading (cached by id so previews don't flicker on every change).
 const urlCache = new Map<string, string>();
 
 export function blobUrl(key: string, blob?: Blob): string | undefined {

@@ -1,6 +1,7 @@
 import { CheckSquare, MoreHorizontal, Trash2, ExternalLink } from 'lucide-react';
 import { deleteContent, setContentStage } from '../../lib/actions';
-import { EDIT_STEP_MAP, FORMAT_MAP, PLATFORM_MAP, STAGES, UPLOAD_STATE_MAP } from '../../lib/constants';
+import { EDIT_STEP_MAP, FORMAT_MAP, PLATFORM_MAP, UPLOAD_STATE_MAP } from '../../lib/constants';
+import { useStages } from '../../lib/hooks';
 import type { ContentItem } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { useUI } from '../../store/ui';
@@ -15,6 +16,7 @@ export interface TaskCount {
 
 export default function ContentCard({ item, tasks, overlay }: { item: ContentItem; tasks?: TaskCount; overlay?: boolean }) {
   const openContent = useUI((s) => s.openContent);
+  const stages = useStages();
   const live = item.uploads.filter((u) => u.state === 'live').length;
   const showUploads = item.stage === 'ready' || item.stage === 'published';
 
@@ -46,7 +48,7 @@ export default function ContentCard({ item, tasks, overlay }: { item: ContentIte
             </MenuItem>
             <MenuSeparator />
             <MenuLabel>Move to</MenuLabel>
-            {STAGES.filter((s) => s.id !== item.stage).map((s) => (
+            {stages.filter((s) => s.id !== item.stage).map((s) => (
               <MenuItem key={s.id} icon={<span>{s.emoji}</span>} onSelect={() => void setContentStage(item, s.id)}>
                 {s.label}
               </MenuItem>

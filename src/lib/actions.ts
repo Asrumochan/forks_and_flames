@@ -1,16 +1,16 @@
 import confetti from 'canvas-confetti';
-import type { Table } from 'dexie';
 import { toast } from 'sonner';
 import { useUI } from '../store/ui';
-import { CATEGORY_MAP, STAGE_MAP, STARTER_TODOS } from './constants';
-import { db, defaultSettings, patchRow } from './db';
+import { BUILT_IN_STAGES, CATEGORY_MAP, DEFAULT_STAGES, STARTER_TODOS } from './constants';
+import { db, defaultSettings, patchRow, type Table } from './db';
 import type {
-  ActivityKind,
   AppSettings,
   ContentItem,
   Idea,
+  PipelineStage,
   Platform,
   Stage,
+  StageColor,
   Task,
   UploadInfo,
 } from './types';
@@ -42,16 +42,6 @@ export function originOf(el?: Element | null): { x: number; y: number } | undefi
   return { x: (r.left + r.width / 2) / window.innerWidth, y: (r.top + r.height / 2) / window.innerHeight };
 }
 
-// ───────────────────────── Activity feed ─────────────────────────
-export async function logActivity(emoji: string, text: string, kind: ActivityKind = 'other') {
-  await db.activity.add({ id: uid(), emoji, text, kind, createdAt: nowISO() });
-  const count = await db.activity.count();
-  if (count > 300) {
-    const old = await db.activity.orderBy('createdAt').limit(count - 300).primaryKeys();
-    await db.activity.bulkDelete(old);
-  }
-}
-
 // ───────────────────────── Settings ─────────────────────────
 export async function getSettings(): Promise<AppSettings> {
   return (await db.settings.get('app')) ?? defaultSettings();
@@ -63,7 +53,7 @@ export async function saveSettings(changes: Partial<AppSettings>) {
 }
 
 // ───────────────────────── Generic delete with undo ─────────────────────────
-export async function deleteWithUndo<T extends { id: string }>(table: Table<T, string>, item: T, label: string) {
+export async function deleteWithUndo<T extends { id: string }>(table: Table<T>, item: T, label: string) {
   await table.delete(item.id);
   toast(`Deleted ${label}`, {
     action: {
@@ -109,7 +99,6 @@ export async function createContent(partial: Partial<ContentItem>, options: { st
   const item = newContent(partial);
   await db.contents.add(item);
   if (options.starterTodos) await addStarterTodos(item);
-  await logActivity(item.emoji, `Added “${item.title}” to ${STAGE_MAP[item.stage].label}`, 'create');
   return item;
 }
 
@@ -156,16 +145,9 @@ export async function setContentStage(item: ContentItem, stage: Stage, order?: n
     if (!item.publishDate) changes.publishDate = todayStr();
   }
   await patchRow(db.contents, item.id, changes);
-  if (item.stage !== stage) {
-    await logActivity(
-      STAGE_MAP[stage].emoji,
-      `“${item.title}” moved to ${STAGE_MAP[stage].label}`,
-      becamePublished ? 'publish' : 'stage',
-    );
-    if (becamePublished) {
-      celebrate(undefined, true);
-      toast.success('Published! 🚀', { description: item.title });
-    }
+  if (becamePublished) {
+    celebrate(undefined, true);
+    toast.success('Published! 🚀', { description: item.title });
   }
 }
 
@@ -191,10 +173,7 @@ export async function createTask(partial: Partial<Task> & { title: string }): Pr
 export async function toggleTask(task: Task, el?: Element | null) {
   const done = !task.done;
   await patchRow(db.tasks, task.id, { done, completedAt: done ? nowISO() : undefined });
-  if (done) {
-    celebrate(originOf(el));
-    await logActivity('✅', `Completed “${task.title}”`, 'task');
-  }
+  if (done) celebrate(originOf(el));
 }
 
 // ───────────────────────── Ideas ─────────────────────────
@@ -214,9 +193,69 @@ export async function promoteIdea(idea: Idea) {
   });
 }
 
+// ───────────────────────── Pipeline stages ─────────────────────────
+/** Gives the account the default stages if it has none yet. */
+export async function ensurePipeline() {
+  if ((await db.pipeline.count()) > 0) return;
+  const now = nowISO();
+  await db.pipeline.bulkPut(DEFAULT_STAGES.map((s) => ({ ...s, createdAt: now })));
+}
+
+const COLOR_CYCLE: StageColor[] = ['orange', 'sky', 'violet', 'emerald', 'rose', 'amber', 'teal', 'stone'];
+
+/** Just the saved fields (the screens pass stages with extra display-only fields). */
+function toStageRow({ id, label, emoji, hint, color, order, createdAt }: PipelineStage): PipelineStage {
+  return { id, label, emoji, hint, color, order, createdAt: createdAt || nowISO() };
+}
+
+/** Renames / re-colours a stage. */
+export async function updateStage(stage: PipelineStage, changes: Partial<Pick<PipelineStage, 'label' | 'emoji' | 'color' | 'hint'>>) {
+  const current = (await db.pipeline.get(stage.id)) ?? stage;
+  await db.pipeline.put(toStageRow({ ...current, ...changes }));
+}
+
+/** Adds a stage just before Published. */
+export async function addStage(label: string, stages: PipelineStage[]) {
+  const ordered = [...stages];
+  const published = ordered.findIndex((s) => s.id === 'published');
+  const index = published >= 0 ? published : ordered.length;
+  const stage: PipelineStage = {
+    id: uid(),
+    label: label.trim() || 'New stage',
+    emoji: '⭐',
+    color: COLOR_CYCLE[stages.length % COLOR_CYCLE.length],
+    order: index,
+    createdAt: nowISO(),
+  };
+  ordered.splice(index, 0, stage);
+  await db.pipeline.put(stage);
+  await saveStageOrder(ordered);
+}
+
+/** Saves the stages in this order (only rows whose position changed are written). */
+export async function saveStageOrder(stages: PipelineStage[]) {
+  const rows: PipelineStage[] = [];
+  for (let order = 0; order < stages.length; order++) {
+    const current = (await db.pipeline.get(stages[order].id)) ?? stages[order];
+    if (current.order !== order || !current.createdAt) rows.push(toStageRow({ ...current, order }));
+  }
+  await db.pipeline.bulkPut(rows);
+}
+
+/** Deletes an added stage; its videos move to the stage before it. Built-in stages can only be renamed. */
+export async function deleteStage(stage: PipelineStage, stages: PipelineStage[]) {
+  if (BUILT_IN_STAGES.has(stage.id)) return;
+  const index = stages.findIndex((s) => s.id === stage.id);
+  const fallback = stages[index - 1] ?? stages.find((s) => s.id !== stage.id);
+  if (!fallback) return;
+  const videos = (await db.contents.toArray()).filter((c) => c.stage === stage.id);
+  await db.contents.bulkPut(videos.map((c) => ({ ...c, stage: fallback.id, updatedAt: nowISO() })));
+  await db.pipeline.delete(stage.id);
+  await saveStageOrder(stages.filter((s) => s.id !== stage.id));
+}
+
 // ───────────────────────── Danger zone ─────────────────────────
 export async function clearAllData() {
-  await db.transaction('rw', db.tables, async () => {
-    await Promise.all(db.tables.map((t) => t.clear()));
-  });
+  await Promise.all(db.tables.map((t) => t.clear()));
+  await ensurePipeline();
 }

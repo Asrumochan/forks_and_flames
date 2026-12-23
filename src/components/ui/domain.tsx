@@ -3,9 +3,9 @@ import {
   CATEGORY_MAP,
   PLATFORM_MAP,
   PRIORITY_MAP,
-  STAGE_MAP,
   UPLOAD_STATE_MAP,
 } from '../../lib/constants';
+import { useStageLookup } from '../../lib/hooks';
 import type { Category, Platform, Priority, Stage, UploadState } from '../../lib/types';
 import { cn, daysUntil, friendlyDate } from '../../lib/utils';
 import { Badge } from './primitives';
@@ -21,7 +21,7 @@ export function CategoryBadge({ category, className }: { category: Category; cla
 }
 
 export function StagePill({ stage, className }: { stage: Stage; className?: string }) {
-  const s = STAGE_MAP[stage];
+  const s = useStageLookup()(stage);
   return (
     <Badge className={cn(s.chip, className)}>
       <span aria-hidden>{s.emoji}</span>

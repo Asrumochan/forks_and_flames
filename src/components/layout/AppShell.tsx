@@ -9,7 +9,6 @@ import BottomNav from './BottomNav';
 import CommandPalette from './CommandPalette';
 import Onboarding from './Onboarding';
 import QuickAdd from './QuickAdd';
-import ReminderWatcher from './ReminderWatcher';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 
@@ -68,7 +67,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <ContentDrawer />
       <Teleprompter />
       <Onboarding />
-      <ReminderWatcher />
       <Toaster
         position={isPhone ? 'top-center' : 'bottom-right'}
         theme={isDark ? 'dark' : 'light'}

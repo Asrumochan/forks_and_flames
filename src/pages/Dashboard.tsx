@@ -6,27 +6,28 @@ import { ContentThumb, DateChip, StagePill } from '../components/ui/domain';
 import { AnimatedCheck, EmptyState, ProgressBar, Segmented } from '../components/ui/motion';
 import { Button, Card } from '../components/ui/primitives';
 import { toggleTask, videoProgress } from '../lib/actions';
-import { STAGE_IDS } from '../lib/constants';
-import { useContents, useSettings, useTasks } from '../lib/hooks';
+import { useContents, useSettings, useStages, useTasks } from '../lib/hooks';
 import type { ContentItem, Task } from '../lib/types';
 import { cn, greeting, todayStr } from '../lib/utils';
 import { useUI } from '../store/ui';
 
 type Filter = 'active' | 'done' | 'all';
+/** Position of each stage id in the pipeline (stages can be reordered). */
+type StageOrder = Map<string, number>;
 
 /** The date that matters next: the shoot date until it's shot, then the publish date. */
-function nextDate(item: ContentItem): { date?: string; label: string } {
-  const beforeShoot = STAGE_IDS.indexOf(item.stage) <= STAGE_IDS.indexOf('shoot');
+function nextDate(item: ContentItem, order: StageOrder): { date?: string; label: string } {
+  const beforeShoot = (order.get(item.stage) ?? 0) <= (order.get('shoot') ?? 2);
   if (beforeShoot && item.shootDate) return { date: item.shootDate, label: 'Shoot' };
   return { date: item.publishDate, label: 'Upload' };
 }
 
-function VideoRow({ item, tasks }: { item: ContentItem; tasks: Task[] }) {
+function VideoRow({ item, tasks, order }: { item: ContentItem; tasks: Task[]; order: StageOrder }) {
   const openContent = useUI((s) => s.openContent);
   const { done, total } = videoProgress(item, tasks);
   const uploaded = item.stage === 'published';
   const next = tasks.filter((t) => !t.done).sort((a, b) => a.order - b.order)[0];
-  const date = nextDate(item);
+  const date = nextDate(item, order);
 
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
@@ -62,6 +63,8 @@ export default function Dashboard() {
   const settings = useSettings();
   const contents = useContents();
   const tasks = useTasks();
+  const stages = useStages();
+  const order = useMemo<StageOrder>(() => new Map(stages.map((s, i) => [s.id, i])), [stages]);
   const openQuickAdd = useUI((s) => s.openQuickAdd);
   const [filter, setFilter] = useState<Filter>('active');
   const today = todayStr();
@@ -79,13 +82,13 @@ export default function Dashboard() {
 
   const { active, uploaded } = useMemo(() => {
     const byNext = (a: ContentItem, b: ContentItem) =>
-      (nextDate(a).date ?? '9999').localeCompare(nextDate(b).date ?? '9999') || b.updatedAt.localeCompare(a.updatedAt);
+      (nextDate(a, order).date ?? '9999').localeCompare(nextDate(b, order).date ?? '9999') || b.updatedAt.localeCompare(a.updatedAt);
     const byUpload = (a: ContentItem, b: ContentItem) => (b.publishedAt ?? b.publishDate ?? '').localeCompare(a.publishedAt ?? a.publishDate ?? '');
     return {
       active: contents.filter((c) => c.stage !== 'published').sort(byNext),
       uploaded: contents.filter((c) => c.stage === 'published').sort(byUpload),
     };
-  }, [contents]);
+  }, [contents, order]);
   const list = filter === 'active' ? active : filter === 'done' ? uploaded : [...active, ...uploaded];
 
   const newVideo = () => openQuickAdd('content');
@@ -157,7 +160,7 @@ export default function Dashboard() {
       <ul className="space-y-2.5">
         <AnimatePresence initial={false}>
           {list.map((item) => (
-            <VideoRow key={item.id} item={item} tasks={tasksByVideo.get(item.id) ?? []} />
+            <VideoRow key={item.id} item={item} tasks={tasksByVideo.get(item.id) ?? []} order={order} />
           ))}
         </AnimatePresence>
       </ul>

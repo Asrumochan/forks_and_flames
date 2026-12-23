@@ -3,8 +3,16 @@ import { blobUrl } from '../../lib/hooks';
 import type { MediaAsset } from '../../lib/types';
 import { cn, hostname, isImageUrl, youtubeId } from '../../lib/utils';
 
+/** Where to show a media asset from: the picked file while it uploads, then its Cloudinary URL (or the link). */
 export function mediaSrc(asset: MediaAsset): string | undefined {
-  return asset.source === 'upload' ? blobUrl(asset.id, asset.blob) : asset.url;
+  return (asset.source === 'upload' && blobUrl(asset.id, asset.blob)) || asset.url;
+}
+
+/** A small, compressed version of a Cloudinary photo for thumbnails; other URLs are returned unchanged. */
+function thumbnail(url: string): string {
+  return url.includes('res.cloudinary.com/') && url.includes('/image/upload/')
+    ? url.replace('/image/upload/', '/image/upload/c_fill,w_480,h_480,q_auto,f_auto/')
+    : url;
 }
 
 /** Visual preview for any media asset: image, video (first frame) or link card. */
@@ -13,7 +21,7 @@ export default function MediaThumb({ asset, className }: { asset: MediaAsset; cl
   const yt = asset.source === 'link' ? youtubeId(asset.url) : null;
 
   if (asset.kind === 'image' && src) {
-    return <img src={src} alt={asset.name} loading="lazy" className={cn('h-full w-full object-cover', className)} />;
+    return <img src={thumbnail(src)} alt={asset.name} loading="lazy" className={cn('h-full w-full object-cover', className)} />;
   }
 
   if (asset.kind === 'video' && src && !yt) {

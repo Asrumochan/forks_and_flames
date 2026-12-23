@@ -2,7 +2,7 @@
   "name": "forks-and-flames-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Notification and data server for Forks and Flames — email (SMTP), SMS & WhatsApp (Twilio), scheduled digests and MongoDB sync.",
+  "description": "API for Forks and Flames — sign-in, your studio data in MongoDB and uploads to Cloudinary.",
   "type": "module",
   "main": "index.js",
   "scripts": {
@@ -13,12 +13,11 @@
     "node": ">=18.17"
   },
   "dependencies": {
+    "cloudinary": "^2.12.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
     "mongodb": "^6.12.0",
-    "node-cron": "^3.0.3",
-    "nodemailer": "^6.9.15",
-    "twilio": "^5.3.3"
+    "multer": "^2.5.0"
   }
 }

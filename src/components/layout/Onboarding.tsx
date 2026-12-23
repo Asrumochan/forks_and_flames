@@ -51,7 +51,7 @@ export default function Onboarding() {
           Welcome to <span className="text-gradient">Forks and Flames</span>
         </span>
       }
-      description="Your studio for cooking & travel content — plan, script, shoot, edit, publish and grow."
+      description="Your to-do list for cooking videos: ingredients, captions, audio and every step from idea to upload."
     >
       <div className="space-y-5">
         <motion.div
@@ -59,7 +59,7 @@ export default function Onboarding() {
           animate={{ opacity: 1, scale: 1 }}
           className="flex items-center justify-center gap-3 py-2 text-5xl"
         >
-          {['🍳', '✈️', '🎬', '📈'].map((e, i) => (
+          {['🍳', '🧂', '🎬', '🚀'].map((e, i) => (
             <motion.span key={e} animate={{ y: [0, -8, 0] }} transition={{ duration: 2.4, repeat: Infinity, delay: i * 0.2 }}>
               {e}
             </motion.span>
@@ -98,7 +98,7 @@ export default function Onboarding() {
             className="group rounded-2xl bg-brand-gradient p-4 text-left text-white shadow-glow transition hover:brightness-110 disabled:opacity-60"
           >
             <p className="text-lg font-bold">✨ Explore with demo data</p>
-            <p className="mt-1 text-xs text-white/85">See the studio alive with sample recipes, trips & stats. Reset anytime in Settings.</p>
+            <p className="mt-1 text-xs text-white/85">See the studio with sample cooking videos and to-dos. Reset anytime in Settings.</p>
           </button>
           <button
             type="button"

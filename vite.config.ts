@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// The notification server (./server) runs on :4000. During development every
+// The API server (./server) runs on :4000. During development every
 // request to /api is proxied there, so the frontend never deals with CORS.
 export default defineConfig({
   plugins: [react()],

@@ -3,11 +3,8 @@ import { LogIn } from 'lucide-react';
 import { Logo } from '../components/layout/Sidebar';
 import { Button, Field, Input } from '../components/ui/primitives';
 import { login, useAuth } from '../lib/auth';
-import { useSettings } from '../lib/hooks';
-import { apiBase } from '../lib/notify';
 
 export default function Login() {
-  const base = apiBase(useSettings());
   const signIn = useAuth((s) => s.signIn);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,7 +16,7 @@ export default function Login() {
     setBusy(true);
     setError('');
     try {
-      const res = await login(base, email.trim(), password);
+      const res = await login(email.trim(), password);
       signIn(res.token, res.user);
     } catch (err) {
       setError((err as Error).message);

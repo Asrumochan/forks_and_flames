@@ -8,6 +8,7 @@ import { EmptyState, PageHeader, Switch } from '../components/ui/motion';
 import { Menu, MenuItem, MenuSeparator, Modal } from '../components/ui/overlays';
 import { Badge, Button, Card, Chip, Field, Input, Select, Textarea } from '../components/ui/primitives';
 import { deleteWithUndo } from '../lib/actions';
+import { uploadProblem } from '../lib/config';
 import { AUDIO_SOURCES, AUDIO_SOURCE_MAP, LICENSES, LICENSE_MAP, MOODS, MOOD_MAP } from '../lib/constants';
 import { db, patchRow } from '../lib/db';
 import { blobUrl, releaseBlobUrl, useAudio, useContents } from '../lib/hooks';
@@ -76,6 +77,11 @@ function TrackForm({ open, onOpenChange, track }: { open: boolean; onOpenChange:
       toast.error('That link does not look right');
       return;
     }
+    const tooBig = d.file ? uploadProblem(d.file) : null;
+    if (tooBig) {
+      toast.error('That audio file is too big to upload', { description: tooBig });
+      return;
+    }
     const row: AudioTrack = {
       id: track?.id ?? uid(),
       title: d.title.trim(),
@@ -83,6 +89,8 @@ function TrackForm({ open, onOpenChange, track }: { open: boolean; onOpenChange:
       source: d.source,
       url: d.url.trim() || undefined,
       fileBlob: d.file ?? track?.fileBlob,
+      // A new file gets its URL once it has uploaded.
+      fileUrl: d.file ? undefined : track?.fileUrl,
       fileName: d.file?.name ?? track?.fileName,
       moods: d.moods,
       bpm: d.bpm ? Number(d.bpm) : undefined,
@@ -193,7 +201,7 @@ function TrackForm({ open, onOpenChange, track }: { open: boolean; onOpenChange:
 }
 
 function TrackRow({ track, usedIn, expanded, onToggle, onEdit }: { track: AudioTrack; usedIn: number; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
-  const fileUrl = track.fileBlob ? blobUrl(track.id, track.fileBlob) : undefined;
+  const fileUrl = (track.fileBlob && blobUrl(track.id, track.fileBlob)) || track.fileUrl;
   const playable = fileUrl ?? (track.url && isAudioFileUrl(track.url) ? track.url : undefined);
   return (
     <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} className="overflow-hidden rounded-3xl bg-white/70 ring-1 ring-stone-200/70 dark:bg-white/[0.04] dark:ring-white/[0.08]">

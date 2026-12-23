@@ -1,6 +1,11 @@
 // ───────────────────────── Enumerations ─────────────────────────
 export type Category = 'cooking' | 'travel' | 'foodtour' | 'vlog';
-export type Stage = 'idea' | 'script' | 'shoot' | 'edit' | 'ready' | 'published';
+/**
+ * Id of a pipeline stage (a row in the `pipeline` table). Built-in stages keep their ids
+ * ('idea', 'script', 'shoot', 'edit', 'ready', 'published') even when renamed; added stages get a random id.
+ */
+export type Stage = string;
+export type StageColor = 'violet' | 'sky' | 'amber' | 'rose' | 'emerald' | 'teal' | 'orange' | 'stone';
 export type Platform = 'youtube' | 'instagram' | 'facebook' | 'tiktok' | 'pinterest' | 'threads';
 export type Format = 'reel' | 'short' | 'long' | 'story' | 'carousel' | 'post';
 export type Priority = 'low' | 'medium' | 'high';
@@ -19,9 +24,7 @@ export type Mood =
   | 'happy';
 export type AudioSource = 'instagram' | 'youtube' | 'epidemic' | 'artlist' | 'spotify' | 'original' | 'other';
 export type License = 'free' | 'licensed' | 'platform' | 'unknown';
-export type CollabStatus = 'pitched' | 'negotiating' | 'confirmed' | 'delivered' | 'paid';
 export type SpotType = 'food' | 'shoot' | 'stay' | 'view' | 'activity';
-export type Channel = 'email' | 'sms' | 'whatsapp';
 export type AccentKey = 'sunset' | 'ocean' | 'matcha' | 'berry';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -66,6 +69,16 @@ export interface EditingInfo {
 }
 
 // ───────────────────────── Tables ─────────────────────────
+/** One column of the pipeline. Stored per user so stages can be renamed, reordered or added. */
+export interface PipelineStage {
+  id: Stage;
+  label: string;
+  emoji: string;
+  hint?: string;
+  color: StageColor;
+  order: number;
+  createdAt: string;
+}
 export interface ContentItem {
   id: string;
   title: string;
@@ -127,7 +140,10 @@ export interface AudioTrack {
   artist?: string;
   source: AudioSource;
   url?: string;
+  /** The picked audio file, in memory only while it uploads. */
   fileBlob?: Blob;
+  /** The uploaded audio file on Cloudinary. */
+  fileUrl?: string;
   fileName?: string;
   moods: Mood[];
   bpm?: number;
@@ -143,7 +159,9 @@ export interface MediaAsset {
   name: string;
   kind: 'image' | 'video' | 'link';
   source: 'upload' | 'link';
+  /** The picked file, in memory only while it uploads. */
   blob?: Blob;
+  /** The link, or for uploads the file's Cloudinary URL. */
   url?: string;
   mime?: string;
   size?: number;
@@ -151,25 +169,6 @@ export interface MediaAsset {
   tags: string[];
   favorite: boolean;
   createdAt: string;
-}
-
-export interface MetricSnapshot {
-  id: string;
-  contentId: string;
-  platform: Platform;
-  date: string; // yyyy-MM-dd — cumulative totals as of this day
-  views: number;
-  likes: number;
-  comments: number;
-  shares: number;
-  saves: number;
-}
-
-export interface FollowerLog {
-  id: string;
-  platform: Platform;
-  date: string; // yyyy-MM-dd
-  count: number;
 }
 
 export interface Idea {
@@ -189,21 +188,6 @@ export interface HashtagSet {
   name: string;
   category: Category;
   tags: string[];
-  createdAt: string;
-}
-
-export interface Collab {
-  id: string;
-  brand: string;
-  contact?: string;
-  email?: string;
-  deliverables: string;
-  amount: number;
-  status: CollabStatus;
-  dueDate?: string;
-  contentId?: string;
-  notes?: string;
-  paidAt?: string;
   createdAt: string;
 }
 
@@ -239,54 +223,11 @@ export interface Trip {
   createdAt: string;
 }
 
-export interface NotificationLog {
-  id: string;
-  channel: Channel | 'browser';
-  to?: string;
-  subject?: string;
-  message: string;
-  status: 'sent' | 'failed' | 'fallback';
-  error?: string;
-  createdAt: string;
-}
-
-export type ActivityKind = 'create' | 'stage' | 'task' | 'publish' | 'collab' | 'media' | 'script' | 'other';
-
-export interface Activity {
-  id: string;
-  emoji: string;
-  text: string;
-  kind: ActivityKind;
-  createdAt: string;
-}
-
-export interface Contacts {
-  email: string;
-  phone: string;
-  whatsapp: string;
-}
-
-export interface Automation {
-  dailyDigest: boolean;
-  digestTime: string; // HH:mm
-  deadlineAlerts: boolean;
-  hoursBefore: number;
-  browserReminders: boolean;
-}
-
 export interface AppSettings {
   id: 'app';
   creatorName: string;
   channelName: string;
   avatar: string;
-  weeklyGoal: number;
   currency: string;
-  contacts: Contacts;
-  channels: Record<Channel, boolean>;
-  automation: Automation;
-  serverUrl: string;
-  /** Optional shared secret matching API_KEY on the notification server. */
-  serverKey: string;
-  youtubeApiKey: string;
   createdAt: string;
 }

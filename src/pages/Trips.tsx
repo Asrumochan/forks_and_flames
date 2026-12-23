@@ -9,7 +9,7 @@ import { DraftTextarea } from '../components/ui/DraftField';
 import { AnimatedCheck, EmptyState, PageHeader, ProgressBar } from '../components/ui/motion';
 import { Modal } from '../components/ui/overlays';
 import { Button, Card, CardHeader, Chip, Field, Input } from '../components/ui/primitives';
-import { deleteWithUndo, logActivity } from '../lib/actions';
+import { deleteWithUndo } from '../lib/actions';
 import { GEAR_PRESET, SPOT_TYPES, SPOT_TYPE_MAP } from '../lib/constants';
 import { db, patchRow } from '../lib/db';
 import { useSettings, useTrips } from '../lib/hooks';
@@ -80,7 +80,6 @@ function NewTripModal({ open, onOpenChange, onCreated }: { open: boolean; onOpen
       createdAt: nowISO(),
     };
     await db.trips.add(trip);
-    await logActivity(emoji, `Planned a new trip: ${trip.name}`, 'create');
     setBusy(false);
     onOpenChange(false);
     onCreated(trip.id);

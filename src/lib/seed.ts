@@ -2,17 +2,13 @@ import { db, defaultSettings } from './db';
 import { GEAR_PRESET } from './constants';
 import { TEMPLATE_MAP, htmlToText } from './templates';
 import type {
-  Activity,
   AppSettings,
   AudioTrack,
   CheckItem,
-  Collab,
   ContentItem,
   HashtagSet,
   Idea,
   MediaAsset,
-  NotificationLog,
-  Platform,
   Script,
   Task,
   Trip,
@@ -336,16 +332,6 @@ export async function seedDemo(settingsOverrides: Partial<AppSettings> = {}) {
     { id: uid(), name: 'Street food', category: 'foodtour', tags: ['#streetfood', '#streetfoodindia', '#foodtour', '#foodblogger', '#chaat', '#foodwalk', '#eatlocal', '#localfood', '#foodiesofinstagram'], createdAt: isoDaysAgo(30) },
   ];
 
-  // ───────── Collabs ─────────
-  const collabs: Collab[] = [
-    { id: uid(), brand: 'Masala Mantra Spices', contact: 'Priya (brand manager)', deliverables: '1 reel + 3 stories featuring their garam masala', amount: 25000, status: 'confirmed', dueDate: addDaysStr(9), contentId: ids.biryani, createdAt: isoDaysAgo(14) },
-    { id: uid(), brand: 'Wanderpack Luggage', deliverables: '60s integration in a long-form vlog + IG carousel', amount: 40000, status: 'negotiating', dueDate: addDaysStr(20), createdAt: isoDaysAgo(6) },
-    { id: uid(), brand: 'CookEase Appliances', deliverables: 'Air-fryer recipe reel', amount: 15000, status: 'paid', paidAt: isoDaysAgo(18), createdAt: isoDaysAgo(45) },
-    { id: uid(), brand: 'Brewtiful Coffee Co.', deliverables: 'Story set × 5 with swipe-up link', amount: 6000, status: 'delivered', dueDate: addDaysStr(-2), createdAt: isoDaysAgo(20) },
-    { id: uid(), brand: 'Casa Azul Homestay, Goa', deliverables: '2-night stay (barter) + 1 reel', amount: 8000, status: 'pitched', createdAt: isoDaysAgo(2) },
-    { id: uid(), brand: 'Spoon & Stories Cookware', deliverables: 'Dedicated YouTube video', amount: 32000, status: 'paid', paidAt: isoDaysAgo(52), createdAt: isoDaysAgo(80) },
-  ];
-
   // ───────── Trips ─────────
   const trips: Trip[] = [
     {
@@ -399,20 +385,6 @@ export async function seedDemo(settingsOverrides: Partial<AppSettings> = {}) {
     },
   ];
 
-  const activity: Activity[] = [
-    { id: uid(), emoji: '✅', text: 'Completed “Sound mix butter chicken voiceover”', kind: 'task', createdAt: isoDaysAgo(0, 9) },
-    { id: uid(), emoji: '🚀', text: '“Pani puri at home — crispy every time” moved to Published', kind: 'publish', createdAt: isoDaysAgo(3, 18) },
-    { id: uid(), emoji: '✂️', text: '“Butter Chicken from scratch” moved to Editing', kind: 'stage', createdAt: isoDaysAgo(2, 21) },
-    { id: uid(), emoji: '💰', text: 'CookEase Appliances marked as paid', kind: 'collab', createdAt: isoDaysAgo(18, 14) },
-    { id: uid(), emoji: '🚀', text: '“No-bake mango cheesecake” moved to Published', kind: 'publish', createdAt: isoDaysAgo(6, 20) },
-    { id: uid(), emoji: '✅', text: 'Completed “A/B test thumbnails for the Delhi video”', kind: 'task', createdAt: isoDaysAgo(1, 16) },
-  ];
-
-  const notifications: NotificationLog[] = [
-    { id: uid(), channel: 'whatsapp', to: 'me', subject: 'Daily digest', message: 'Digest sent via WhatsApp (demo entry).', status: 'fallback', createdAt: isoDaysAgo(1, 8) },
-    { id: uid(), channel: 'email', to: 'me', subject: 'Upcoming deadlines', message: 'Deadline alert (demo entry).', status: 'sent', createdAt: isoDaysAgo(4, 9) },
-  ];
-
   const settings = defaultSettings(settingsOverrides);
 
   await db.transaction('rw', db.tables, async () => {
@@ -423,10 +395,7 @@ export async function seedDemo(settingsOverrides: Partial<AppSettings> = {}) {
     await db.media.bulkPut(media);
     await db.ideas.bulkPut(ideas);
     await db.hashtags.bulkPut(hashtags);
-    await db.collabs.bulkPut(collabs);
     await db.trips.bulkPut(trips);
-    await db.activity.bulkPut(activity);
-    await db.notifications.bulkPut(notifications);
     await db.settings.put(settings);
   });
 }

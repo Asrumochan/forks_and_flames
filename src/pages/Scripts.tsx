@@ -8,7 +8,7 @@ import ScriptEditor from '../components/scripts/ScriptEditor';
 import { EmptyState, PageHeader, ProgressBar } from '../components/ui/motion';
 import { Menu, MenuItem, MenuLabel } from '../components/ui/overlays';
 import { Button, Card, Input, Select } from '../components/ui/primitives';
-import { deleteWithUndo, logActivity } from '../lib/actions';
+import { deleteWithUndo } from '../lib/actions';
 import { CATEGORIES } from '../lib/constants';
 import { db, patchRow } from '../lib/db';
 import { useContents, useScripts } from '../lib/hooks';
@@ -53,7 +53,6 @@ export default function Scripts() {
     const text = htmlToText(tpl.html);
     const s: Script = { id: uid(), title: `${tpl.emoji} New ${tpl.label.toLowerCase()}`, template: templateId, html: tpl.html, text, words: wordCount(text), createdAt: nowISO(), updatedAt: nowISO() };
     await db.scripts.add(s);
-    await logActivity('✍️', `Started a new script: ${tpl.label}`, 'script');
     setParams({ id: s.id });
   };
 

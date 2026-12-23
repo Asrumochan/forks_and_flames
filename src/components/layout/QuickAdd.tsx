@@ -9,11 +9,10 @@ import {
   FORMATS,
   PLATFORMS,
   PRIORITIES,
-  STAGES,
   STICKY_COLORS,
   TASK_TAGS,
 } from '../../lib/constants';
-import { useContents } from '../../lib/hooks';
+import { useContents, useStages } from '../../lib/hooks';
 import type { Category, Format, Platform, Priority, Stage, TaskTag } from '../../lib/types';
 import { cn, nowISO, pick, uid } from '../../lib/utils';
 import { useUI, type QuickAddKind } from '../../store/ui';
@@ -27,6 +26,7 @@ export default function QuickAdd() {
   const close = useUI((s) => s.closeQuickAdd);
   const openContent = useUI((s) => s.openContent);
   const contents = useContents();
+  const stages = useStages();
 
   const [kind, setKind] = useState<QuickAddKind>('content');
   // content
@@ -173,7 +173,7 @@ export default function QuickAdd() {
               </Field>
               <Field label="Stage">
                 <Select value={stage} onChange={(e) => setStage(e.target.value as Stage)}>
-                  {STAGES.map((s) => (
+                  {stages.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.emoji} {s.label}
                     </option>

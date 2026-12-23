@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { API_BASE, REQUEST_TIMEOUT_MS } from './config';
 
 export interface AuthUser {
   id: string;
@@ -33,14 +34,11 @@ export function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-// Render's free plan sleeps when idle, so the first request can take close to a minute.
-const AUTH_TIMEOUT_MS = 70_000;
-
-async function authRequest<T>(base: string, path: string, init: RequestInit = {}): Promise<T> {
+async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), AUTH_TIMEOUT_MS);
+  const timer = window.setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(`${base}/api/auth${path}`, {
+    const res = await fetch(`${API_BASE}/api/auth${path}`, {
       ...init,
       signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -57,10 +55,10 @@ async function authRequest<T>(base: string, path: string, init: RequestInit = {}
   }
 }
 
-export const login = (base: string, email: string, password: string) =>
-  authRequest<{ token: string; user: AuthUser }>(base, '/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+export const login = (email: string, password: string) =>
+  authRequest<{ token: string; user: AuthUser }>('/login', { method: 'POST', body: JSON.stringify({ email, password }) });
 
-export const fetchMe = (base: string) => authRequest<{ token?: string; user: AuthUser }>(base, '/me');
+export const fetchMe = () => authRequest<{ token?: string; user: AuthUser }>('/me');
 
-export const changePin = (base: string, currentPassword: string, newPassword: string) =>
-  authRequest<{ ok: boolean }>(base, '/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
+export const changePin = (currentPassword: string, newPassword: string) =>
+  authRequest<{ ok: boolean }>('/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });

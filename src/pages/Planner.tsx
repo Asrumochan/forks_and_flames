@@ -28,13 +28,12 @@ import { toast } from 'sonner';
 import { EmptyState, PageHeader, Segmented } from '../components/ui/motion';
 import { Button, Card } from '../components/ui/primitives';
 import { updateContent } from '../lib/actions';
-import { COLLAB_STATUS_MAP } from '../lib/constants';
 import { db, patchRow } from '../lib/db';
-import { useCollabs, useContents, useTasks } from '../lib/hooks';
+import { useContents, useTasks } from '../lib/hooks';
 import { addDaysStr, cn, friendlyDate, toDateStr, todayStr } from '../lib/utils';
 import { useUI } from '../store/ui';
 
-type Kind = 'shoot' | 'publish' | 'task' | 'deal';
+type Kind = 'shoot' | 'publish' | 'task';
 
 interface CalEvent {
   id: string;
@@ -51,7 +50,6 @@ const KIND_META: Record<Kind, { label: string; emoji: string; chip: string }> = 
   shoot: { label: 'Shoot', emoji: '🎬', chip: 'bg-amber-500/15 text-amber-900 ring-amber-500/25 dark:text-amber-200' },
   publish: { label: 'Publish', emoji: '🚀', chip: 'bg-teal-500/15 text-teal-900 ring-teal-500/25 dark:text-teal-200' },
   task: { label: 'Task', emoji: '✅', chip: 'bg-stone-500/10 text-stone-700 ring-stone-500/20 dark:text-stone-200' },
-  deal: { label: 'Brand deal', emoji: '💼', chip: 'bg-violet-500/15 text-violet-900 ring-violet-500/25 dark:text-violet-200' },
 };
 
 function EventChip({ ev, compact }: { ev: CalEvent; compact?: boolean }) {
@@ -143,7 +141,6 @@ function DayCell({ day, events, inMonth, selected, onSelect }: { day: Date; even
 export default function Planner() {
   const contents = useContents();
   const tasks = useTasks();
-  const collabs = useCollabs();
   const openQuickAdd = useUI((s) => s.openQuickAdd);
   const openContent = useUI((s) => s.openContent);
   const [cursor, setCursor] = useState(() => startOfMonth(new Date()));
@@ -160,9 +157,8 @@ export default function Planner() {
         list.push({ id: `publish:${c.id}`, kind: 'publish', refId: c.id, date: c.publishDate, title: c.title, emoji: c.stage === 'published' ? '✅' : '🚀', done: c.stage === 'published', contentId: c.id });
     }
     for (const t of tasks) if (t.dueDate) list.push({ id: `task:${t.id}`, kind: 'task', refId: t.id, date: t.dueDate, title: t.title, emoji: '☑️', done: t.done, contentId: t.contentId });
-    for (const d of collabs) if (d.dueDate) list.push({ id: `deal:${d.id}`, kind: 'deal', refId: d.id, date: d.dueDate, title: d.brand, emoji: COLLAB_STATUS_MAP[d.status].emoji, done: d.status === 'paid' });
     return list.filter((e) => !hidden.includes(e.kind));
-  }, [contents, tasks, collabs, hidden]);
+  }, [contents, tasks, hidden]);
 
   const byDate = useMemo(() => {
     const m = new Map<string, CalEvent[]>();
@@ -189,7 +185,6 @@ export default function Planner() {
     if (ev.kind === 'shoot') await updateContent(ev.refId, { shootDate: date });
     if (ev.kind === 'publish') await updateContent(ev.refId, { publishDate: date });
     if (ev.kind === 'task') await patchRow(db.tasks, ev.refId, { dueDate: date });
-    if (ev.kind === 'deal') await patchRow(db.collabs, ev.refId, { dueDate: date });
     toast.success(`${KIND_META[ev.kind].emoji} Moved to ${format(parseISO(date), 'EEE d MMM')}`, { description: ev.title });
   };
 
@@ -211,7 +206,7 @@ export default function Planner() {
       <PageHeader
         title="Planner"
         emoji="🗓️"
-        subtitle="Drag shoots, publishes, tasks and brand deadlines to reschedule them"
+        subtitle="Drag shoots, publishes and tasks to reschedule them"
         actions={
           <>
             <Segmented<'month' | 'agenda'>

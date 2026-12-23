@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Database, Download, KeyRound, Monitor, Moon, Palette, Sun, Trash2, Upload, User } from 'lucide-react';
+import { Check, Database, Download, Monitor, Moon, Palette, Sun, Trash2, Upload, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { DraftInput } from '../components/ui/DraftField';
 import { PageHeader, Switch } from '../components/ui/motion';
@@ -11,28 +11,16 @@ import { useAuth, changePin } from '../lib/auth';
 import { exportBackup, importBackup } from '../lib/backup';
 import { ACCENTS, AVATARS } from '../lib/constants';
 import { useSettings } from '../lib/hooks';
-import { apiBase, checkServer, serverOf } from '../lib/notify';
 import { seedDemo } from '../lib/seed';
-import { pushAll } from '../lib/sync';
 import type { ThemeMode } from '../lib/types';
 import { cn } from '../lib/utils';
 import { useUI } from '../store/ui';
 
 const CURRENCIES = ['₹', '$', '€', '£', 'AED ', 'S$', 'A$'];
 
-/** A reset or restore replaces the whole studio, so the server copy is replaced too. */
-async function syncWholeStudio() {
-  try {
-    await pushAll();
-  } catch {
-    toast.error("Couldn't update your other devices", { description: 'The server is unreachable. Try again when you are back online.' });
-  }
-}
-
 const digits4 = (v: string) => v.replace(/\D/g, '').slice(0, 4);
 
 function ChangePin() {
-  const base = apiBase(useSettings());
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,7 +29,7 @@ function ChangePin() {
     e.preventDefault();
     setBusy(true);
     try {
-      await changePin(base, current, next);
+      await changePin(current, next);
       toast.success('PIN changed. Use it next time you sign in.');
       setCurrent('');
       setNext('');
@@ -96,21 +84,12 @@ export default function Settings() {
     { id: 'system', label: 'System', icon: <Monitor className="h-4 w-4" />, preview: 'bg-gradient-to-br from-cream-50 via-stone-400 to-espresso-900' },
   ];
 
-  const testServer = async () => {
-    setBusy('server');
-    const h = await checkServer(serverOf(settings));
-    setBusy(null);
-    if (h.online) toast.success('Server is online ✅', { description: `Email ${h.channels.email ? '✓' : '✗'} · SMS ${h.channels.sms ? '✓' : '✗'} · WhatsApp ${h.channels.whatsapp ? '✓' : '✗'}` });
-    else toast.error('Could not reach the server', { description: 'Is it running? Check the URL (leave blank when using npm run dev:all).' });
-  };
-
   const doImport = async (file?: File) => {
     if (!file) return;
     setBusy('import');
     try {
       const n = await importBackup(file);
       toast.success(`Restored ${n} records 🎉`);
-      void syncWholeStudio();
     } catch (err) {
       toast.error('Import failed', { description: (err as Error).message });
     } finally {
@@ -129,18 +108,12 @@ export default function Settings() {
         channelName: keep.channelName,
         avatar: keep.avatar,
         currency: keep.currency,
-        contacts: keep.contacts,
-        channels: keep.channels,
-        serverUrl: keep.serverUrl,
-        serverKey: keep.serverKey ?? '',
-        youtubeApiKey: keep.youtubeApiKey,
       });
       celebrate(undefined, true);
       toast.success('Demo studio loaded ✨');
     } else {
       toast.success('Everything cleared — fresh start 🌱');
     }
-    void syncWholeStudio();
     setBusy(null);
     setResetOpen(false);
     setConfirmText('');
@@ -232,33 +205,9 @@ export default function Settings() {
           </div>
         </Card>
 
-        {/* Integrations */}
-        <Card className="pb-5">
-          <CardHeader title="Integrations" subtitle="Notification server" icon={<KeyRound className="h-4 w-4" />} />
-          <div className="space-y-4 px-5 pt-4">
-            <Field label="Notification server URL" hint="Leave blank to use the studio's own server (the /api proxy when running locally).">
-              <div className="flex gap-2">
-                <DraftInput value={settings.serverUrl} onCommit={(v) => void saveSettings({ serverUrl: v.trim() })} placeholder="https://cook-api-atci.onrender.com" />
-                <Button onClick={() => void testServer()} loading={busy === 'server'}>
-                  Test
-                </Button>
-              </div>
-            </Field>
-            <Field label="Server key (optional)" hint="Not needed while you're signed in. Only for API_KEY access without an account.">
-              <DraftInput
-                value={settings.serverKey ?? ''}
-                onCommit={(v) => void saveSettings({ serverKey: v.trim() })}
-                type="password"
-                placeholder="Leave blank for local use"
-                autoComplete="off"
-              />
-            </Field>
-          </div>
-        </Card>
-
         {/* Data */}
         <Card className="pb-5">
-          <CardHeader title="Your data" subtitle="Everything lives in this browser — back it up regularly" icon={<Database className="h-4 w-4" />} />
+          <CardHeader title="Your data" subtitle="Saved in your account — download a copy any time" icon={<Database className="h-4 w-4" />} />
           <div className="space-y-4 px-5 pt-4">
             <div className="flex items-center justify-between rounded-2xl bg-stone-900/[0.03] px-4 py-3 dark:bg-white/[0.04]">
               <div>
@@ -289,7 +238,7 @@ export default function Settings() {
               </Button>
               <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void doImport(e.target.files?.[0])} />
             </div>
-            <p className="muted text-xs">Restoring replaces everything currently in the studio. Tip: move the backup file to another device to continue there.</p>
+            <p className="muted text-xs">Restoring a backup replaces everything currently in your studio.</p>
             <div className="hairline flex flex-wrap gap-2 border-t pt-4">
               <Button variant="soft" loading={busy === 'demo'} onClick={() => setResetOpen(true)}>
                 ✨ Reset & load demo
@@ -327,7 +276,7 @@ export default function Settings() {
         }}
         size="sm"
         title="Start over?"
-        description="This erases all content, tasks, scripts, files and stats stored in this browser. Export a backup first if you might want it back."
+        description="This erases everything in your studio — videos, tasks, scripts and uploaded files — on every device. Export a backup first if you might want it back."
         footer={
           <>
             <Button variant="soft" disabled={confirmText !== 'RESET'} loading={busy === 'demo'} onClick={() => void reset(true)}>

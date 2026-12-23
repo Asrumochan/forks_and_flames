@@ -1,29 +1,24 @@
-// Studio data: one MongoDB collection per table (tasks, contents, scripts…), every document scoped to its user.
+// Studio data: one MongoDB collection per kind of data, every document tagged with its account's `userId`.
 // Documents are stored as { userId, id, ...fields }; responses return just the app's own fields.
 import { Router } from 'express';
 import { getDb } from './store.js';
 import { userFromRequest } from './auth.js';
+import { deleteFiles, pruneFiles } from './files.js';
 
-export const COLLECTIONS = [
-  'contents',
-  'tasks',
-  'scripts',
-  'audio',
-  'media',
-  'metrics',
-  'followers',
-  'ideas',
-  'hashtags',
-  'collabs',
-  'trips',
-  'notifications',
-  'activity',
-  'settings',
-];
+export const COLLECTIONS = ['videos', 'tasks', 'pipeline', 'scripts', 'ideas', 'hashtags', 'audio', 'media', 'trips', 'settings'];
+
+// Older apps called the videos collection `contents`; both names reach the same data.
+const ALIASES = { contents: 'videos' };
+// Rows that own an uploaded file (see files.js): deleting the row deletes its file.
+const FILE_OWNERS = new Set(['media', 'audio']);
+// Collections earlier versions created that nothing uses any more (analytics, brand deals, the activity
+// and notification logs, and the old notification scheduler's `state`). They're dropped at startup.
+const OBSOLETE = ['metrics', 'followers', 'collabs', 'notifications', 'activity', 'state'];
 
 const MAX_ID_LENGTH = 100;
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const col = (name) => getDb().collection(name);
+const resolve = (name) => ALIASES[name] ?? name;
 const validId = (id) => typeof id === 'string' && id.length > 0 && id.length <= MAX_ID_LENGTH;
 const isRow = (row) => row && typeof row === 'object' && !Array.isArray(row) && validId(row.id);
 
@@ -36,20 +31,50 @@ function toDoc(userId, row) {
   return { ...fields, userId };
 }
 
-/** Creates the per-user unique index on every collection; returns a line for the startup log. */
+/** Renames `contents` to `videos` once, keeping the data. */
+async function renameLegacyVideos(existing) {
+  if (!existing.has('contents')) return;
+  try {
+    if (existing.has('videos')) {
+      if ((await col('videos').countDocuments({}, { limit: 1 })) > 0) {
+        console.warn('⚠️  Both "contents" and "videos" hold data; leaving "contents" untouched.');
+        return;
+      }
+      await col('videos').drop();
+    }
+    await col('contents').rename('videos');
+  } catch (err) {
+    console.warn(`⚠️  Could not rename "contents" to "videos": ${err?.message || err}`);
+  }
+}
+
+/** Sets up the collections and returns a line for the startup log. */
 export async function initData() {
+  const names = async () => new Set((await getDb().listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name));
+  await renameLegacyVideos(await names());
+  const existing = await names();
+  const dropped = [];
+  for (const name of OBSOLETE.filter((n) => existing.has(n))) {
+    try {
+      await col(name).drop();
+      dropped.push(name);
+    } catch (err) {
+      console.warn(`⚠️  Could not drop the unused "${name}" collection: ${err?.message || err}`);
+    }
+  }
   await Promise.all(COLLECTIONS.map((name) => col(name).createIndex({ userId: 1, id: 1 }, { unique: true })));
-  return `${COLLECTIONS.length} collections`;
+  return `${COLLECTIONS.length} collections${dropped.length ? ` (dropped unused: ${dropped.join(', ')})` : ''}`;
 }
 
 async function replaceAll(userId, body) {
-  for (const name of COLLECTIONS) {
-    const rows = body[name];
-    if (rows === undefined) continue;
+  const entries = Object.entries(body).map(([name, rows]) => [resolve(name), rows]);
+  for (const [name, rows] of entries) {
+    if (!COLLECTIONS.includes(name)) continue;
     if (!Array.isArray(rows) || !rows.every(isRow)) throw Object.assign(new Error(`"${name}" must be a list of rows with an "id".`), { status: 400 });
     await col(name).deleteMany({ userId });
     if (rows.length) await col(name).insertMany(rows.map((row) => toDoc(userId, row)), { ordered: false });
   }
+  if (entries.some(([name]) => FILE_OWNERS.has(name))) await pruneFiles(userId);
 }
 
 export const dataRouter = Router();
@@ -62,7 +87,7 @@ dataRouter.use((req, res, next) => {
   next();
 });
 
-// ───────── Everything at once (first load on a new device, restores) ─────────
+// ───────── Everything at once (loading the app, restoring a backup) ─────────
 dataRouter.get('/data', wrap(async (req, res) => {
   const entries = await Promise.all(
     COLLECTIONS.map(async (name) => [name, (await col(name).find({ userId: req.userId }).toArray()).map(toRow)]),
@@ -71,25 +96,31 @@ dataRouter.get('/data', wrap(async (req, res) => {
 }));
 
 dataRouter.put('/data', wrap(async (req, res) => {
-  if (!req.body || typeof req.body !== 'object') return res.status(400).json({ error: 'Send an object of collections.' });
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) return res.status(400).json({ error: 'Send an object of collections.' });
   await replaceAll(req.userId, req.body);
   res.json({ ok: true });
 }));
 
-// ───────── One collection: /api/tasks, /api/contents, … ─────────
+// ───────── One collection: /api/videos, /api/tasks, … ─────────
 const collection = Router({ mergeParams: true });
 
 dataRouter.use('/:collection', (req, res, next) => {
-  if (!COLLECTIONS.includes(req.params.collection)) return next('router');
-  req.collection = col(req.params.collection);
+  const name = resolve(req.params.collection);
+  if (!COLLECTIONS.includes(name)) return next('router');
+  req.collectionName = name;
+  req.collection = col(name);
   next();
 }, collection);
+
+const afterDelete = async (req, ids) => {
+  if (FILE_OWNERS.has(req.collectionName)) await deleteFiles(req.userId, ids);
+};
 
 collection.get('/', wrap(async (req, res) => {
   res.json((await req.collection.find({ userId: req.userId }).toArray()).map(toRow));
 }));
 
-/** Batch changes from the app's sync queue: { put: [row…], delete: [id…] }. */
+/** Batch changes: { put: [row…], delete: [id…] }. This is what the app sends for every edit. */
 collection.post('/bulk', wrap(async (req, res) => {
   const put = req.body?.put ?? [];
   const del = req.body?.delete ?? [];
@@ -100,6 +131,7 @@ collection.post('/bulk', wrap(async (req, res) => {
     ...del.map((id) => ({ deleteOne: { filter: { userId: req.userId, id } } })),
   ];
   if (ops.length) await req.collection.bulkWrite(ops, { ordered: false });
+  await afterDelete(req, del);
   res.json({ ok: true, put: put.length, deleted: del.length });
 }));
 
@@ -144,5 +176,6 @@ collection.patch('/:id', wrap(async (req, res) => {
 collection.delete('/:id', wrap(async (req, res) => {
   const { deletedCount } = await req.collection.deleteOne({ userId: req.userId, id: req.params.id });
   if (!deletedCount) return res.status(404).json({ error: 'Not found.' });
+  await afterDelete(req, [req.params.id]);
   res.status(204).end();
 }));
