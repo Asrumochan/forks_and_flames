@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { cn } from '../../lib/utils';
+
+/**
+ * Local draft + debounced commit. Typing never waits on IndexedDB, external
+ * changes flow back in while the field isn't focused, and pending edits are
+ * flushed on blur and on unmount.
+ */
+function useDraft(value: string, onCommit: (v: string) => void, delay = 450) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  const dirty = useRef(false);
+  const draftRef = useRef(value);
+  const commitRef = useRef(onCommit);
+  const timer = useRef<number>();
+  commitRef.current = onCommit;
+
+  useEffect(() => {
+    if (!focused.current && !dirty.current) {
+      setDraft(value);
+      draftRef.current = value;
+    }
+  }, [value]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      if (dirty.current) commitRef.current(draftRef.current);
+    },
+    [],
+  );
+
+  const commit = () => {
+    window.clearTimeout(timer.current);
+    if (dirty.current) {
+      dirty.current = false;
+      commitRef.current(draftRef.current);
+    }
+  };
+
+  return {
+    value: draft,
+    onChange: (v: string) => {
+      setDraft(v);
+      draftRef.current = v;
+      dirty.current = true;
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(commit, delay);
+    },
+    onFocus: () => {
+      focused.current = true;
+    },
+    onBlur: () => {
+      focused.current = false;
+      commit();
+    },
+  };
+}
+
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'defaultValue'> & {
+  value: string;
+  onCommit: (v: string) => void;
+  /** Skip the boxed field styling (e.g. inline-editable headings). */
+  bare?: boolean;
+};
+
+export function DraftInput({ value, onCommit, className, bare, ...props }: InputProps) {
+  const d = useDraft(value, onCommit);
+  return (
+    <input
+      {...props}
+      className={cn(!bare && 'input-base', className)}
+      value={d.value}
+      onChange={(e) => d.onChange(e.target.value)}
+      onFocus={d.onFocus}
+      onBlur={d.onBlur}
+    />
+  );
+}
+
+type TextareaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'defaultValue'> & {
+  value: string;
+  onCommit: (v: string) => void;
+};
+
+export function DraftTextarea({ value, onCommit, className, ...props }: TextareaProps) {
+  const d = useDraft(value, onCommit);
+  return (
+    <textarea
+      {...props}
+      className={cn('input-base min-h-[96px] resize-y leading-relaxed', className)}
+      value={d.value}
+      onChange={(e) => d.onChange(e.target.value)}
+      onFocus={d.onFocus}
+      onBlur={d.onBlur}
+    />
+  );
+}

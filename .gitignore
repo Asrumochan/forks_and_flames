@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.local
+server/node_modules
+server/.env
+server/data/*.json
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json

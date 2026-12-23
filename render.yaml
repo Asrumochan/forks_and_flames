@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: cook-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: DB_NAME
+        value: cook
+      - key: HOST
+        value: 0.0.0.0
+      - key: API_KEY
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false

@@ -1,0 +1,13 @@
+{
+  "name": "Whisk & Wander — Creator Studio",
+  "short_name": "Whisk & Wander",
+  "description": "Plan, script, shoot, edit, publish and analyse your cooking & travel content.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f8f3ec",
+  "theme_color": "#ee7c36",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
