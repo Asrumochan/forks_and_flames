@@ -1,6 +1,12 @@
 import { authHeaders, useAuth } from './auth';
 import { API_BASE, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './config';
 
+/** Identifies this open copy of the app, so the server doesn't send its own changes back to it as live updates. */
+export const CLIENT_ID =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 export class ApiError extends Error {
   status?: number;
   constructor(message: string, status?: number) {
@@ -27,7 +33,7 @@ async function request(
       body,
       keepalive,
       signal: ctrl.signal,
-      headers: { ...authHeaders(), ...headers },
+      headers: { ...authHeaders(), 'X-Client-Id': CLIENT_ID, ...headers },
     });
   } catch (err) {
     throw new ApiError(

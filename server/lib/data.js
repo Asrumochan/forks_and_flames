@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { getDb } from './store.js';
 import { userFromRequest } from './auth.js';
+import { publish } from './events.js';
 import { deleteFiles, pruneFiles } from './files.js';
 
 export const COLLECTIONS = ['videos', 'tasks', 'pipeline', 'scripts', 'ideas', 'hashtags', 'audio', 'media', 'trips', 'settings'];
@@ -24,6 +25,11 @@ const isRow = (row) => row && typeof row === 'object' && !Array.isArray(row) && 
 
 /** Strips storage-only fields before sending a document back to the app. */
 const toRow = ({ _id, userId, ...row }) => row;
+
+/** Tells the account's other devices what changed (see events.js). */
+const announce = (req, event) => publish(req.userId, event, req.get('x-client-id'));
+const announceChange = (req, put = [], del = []) =>
+  announce(req, { type: 'change', collection: req.collectionName, put: put.map(toRow), delete: del });
 
 /** Builds the stored document; the server decides `userId` and the body can't override `_id`. */
 function toDoc(userId, row) {
@@ -98,6 +104,7 @@ dataRouter.get('/data', wrap(async (req, res) => {
 dataRouter.put('/data', wrap(async (req, res) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) return res.status(400).json({ error: 'Send an object of collections.' });
   await replaceAll(req.userId, req.body);
+  announce(req, { type: 'refresh' });
   res.json({ ok: true });
 }));
 
@@ -132,6 +139,7 @@ collection.post('/bulk', wrap(async (req, res) => {
   ];
   if (ops.length) await req.collection.bulkWrite(ops, { ordered: false });
   await afterDelete(req, del);
+  if (ops.length) announceChange(req, put, del);
   res.json({ ok: true, put: put.length, deleted: del.length });
 }));
 
@@ -149,6 +157,7 @@ collection.post('/', wrap(async (req, res) => {
     if (err?.code === 11000) return res.status(409).json({ error: 'A row with this id already exists.' });
     throw err;
   }
+  announceChange(req, [req.body]);
   res.status(201).json(req.body);
 }));
 
@@ -157,6 +166,7 @@ collection.put('/:id', wrap(async (req, res) => {
   const row = { ...req.body, id: req.params.id };
   if (!isRow(row)) return res.status(400).json({ error: 'That id is not valid.' });
   await req.collection.replaceOne({ userId: req.userId, id: row.id }, toDoc(req.userId, row), { upsert: true });
+  announceChange(req, [row]);
   res.json(toRow(toDoc(req.userId, row)));
 }));
 
@@ -170,6 +180,7 @@ collection.patch('/:id', wrap(async (req, res) => {
     { returnDocument: 'after' },
   );
   if (!doc) return res.status(404).json({ error: 'Not found.' });
+  announceChange(req, [doc]);
   res.json(toRow(doc));
 }));
 
@@ -177,5 +188,6 @@ collection.delete('/:id', wrap(async (req, res) => {
   const { deletedCount } = await req.collection.deleteOne({ userId: req.userId, id: req.params.id });
   if (!deletedCount) return res.status(404).json({ error: 'Not found.' });
   await afterDelete(req, [req.params.id]);
+  announceChange(req, [], [req.params.id]);
   res.status(204).end();
 }));

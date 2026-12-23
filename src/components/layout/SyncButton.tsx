@@ -55,7 +55,7 @@ function useSteadyPhase(phase: SyncPhase, minMs = 700): SyncPhase {
 
 /** The one place that shows whether everything is saved and up to date; tap it to sync now. */
 export default function SyncButton() {
-  const { phase, savedAt, checkedAt, error } = useSyncStatus();
+  const { phase, savedAt, checkedAt, error, live } = useSyncStatus();
   const [busy, setBusy] = useState(false);
   const shown = useSteadyPhase(busy ? 'syncing' : phase);
   const now = useNow(15_000).getTime();
@@ -63,7 +63,7 @@ export default function SyncButton() {
   const Icon = look.icon;
 
   const details: Record<SyncPhase, string> = {
-    synced: `All changes saved${savedAt ? ` (${ago(savedAt, now)})` : ''}. Checked for updates ${ago(checkedAt, now)}. Tap to sync now.`,
+    synced: `${live ? 'Live: changes from your other devices appear instantly. ' : ''}All changes saved${savedAt ? ` (${ago(savedAt, now)})` : ''}. Last update ${ago(checkedAt, now)}. Tap to sync now.`,
     syncing: 'Saving your changes and getting the latest data…',
     unsaved: `Some changes haven't reached the server yet${error ? ` (${error})` : ''}. Tap to try again.`,
     offline: `Can't reach the server${error ? ` (${error})` : ''}, so this may not be the latest data. Tap to try again.`,
@@ -95,7 +95,15 @@ export default function SyncButton() {
         look.tone,
       )}
     >
-      <Icon className={cn('h-4 w-4 shrink-0', shown === 'syncing' && 'animate-spin')} />
+      <span className="relative grid place-items-center">
+        <Icon className={cn('h-4 w-4 shrink-0', shown === 'syncing' && 'animate-spin')} />
+        {live && shown === 'synced' && (
+          <span className="absolute -right-1 -top-1 flex h-2 w-2" aria-hidden>
+            <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 motion-safe:animate-ping" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+          </span>
+        )}
+      </span>
       <span>{look.label}</span>
     </button>
   );

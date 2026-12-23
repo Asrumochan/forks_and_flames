@@ -30,6 +30,7 @@ type Op = { table: string; id: string; row?: Row; at?: number };
 // The videos table keeps its original name in the app; on the server it's the `videos` collection.
 const REMOTE_NAMES: Record<string, string> = { contents: 'videos' };
 export const remoteName = (table: string) => REMOTE_NAMES[table] ?? table;
+const localName = (collection: string) => Object.keys(REMOTE_NAMES).find((t) => REMOTE_NAMES[t] === collection) ?? collection;
 
 // Uploaded files go to Cloudinary (via the API's `files` routes); the row keeps the file's URL. The picked
 // file stays on the row in memory, so it shows straight away while it uploads.
@@ -79,9 +80,21 @@ interface SyncStatus {
   /** When the latest data was last fetched from the server. */
   checkedAt: number | null;
   error: string | null;
+  /** True while the live connection is open: changes from other devices arrive the moment they're saved. */
+  live: boolean;
 }
 
-export const useSyncStatus = create<SyncStatus>(() => ({ phase: 'synced', savedAt: null, checkedAt: null, error: null }));
+export const useSyncStatus = create<SyncStatus>(() => ({
+  phase: 'synced',
+  savedAt: null,
+  checkedAt: null,
+  error: null,
+  live: false,
+}));
+
+export const setLive = (live: boolean) => {
+  if (useSyncStatus.getState().live !== live) useSyncStatus.setState({ live });
+};
 
 let syncJobs = 0;
 let syncError: string | null = null;
@@ -496,6 +509,28 @@ export class Table<T extends Row> {
     if (changed) notify();
   }
 
+  /** Applies rows changed on another device (a live update), leaving alone the rows in `skip`. */
+  applyRemote(puts: T[], deletes: string[], skip: Set<string>) {
+    const fileField = FILES[this.name]?.file;
+    let changed = false;
+    for (const row of puts) {
+      if (!row || typeof row.id !== 'string' || skip.has(row.id)) continue;
+      const current = this.rows.get(row.id);
+      let value = row;
+      if (fileField) {
+        const file = (current as unknown as Record<string, unknown> | undefined)?.[fileField];
+        if (file instanceof Blob && !(row as unknown as Record<string, unknown>)[fileField]) value = { ...row, [fileField]: file };
+      }
+      if (current && sameValue(current, value)) continue;
+      this.rows.set(row.id, value);
+      changed = true;
+    }
+    for (const id of deletes) {
+      if (!skip.has(id) && this.rows.delete(id)) changed = true;
+    }
+    if (changed) notify();
+  }
+
   /** The row in memory, right away. */
   peek(id: string): T | undefined {
     return this.rows.get(id);
@@ -532,6 +567,20 @@ export const db = {
 };
 
 const tableByName = (name: string) => db.tables.find((t) => t.name === name);
+
+/**
+ * Applies a live update from another device: rows of a server `collection` that were saved there.
+ * Rows changed on this device and not yet confirmed by a fresh fetch are left alone (this device's edit wins
+ * until the next fetch settles it). Returns false for a collection this app doesn't know.
+ */
+export function applyRemoteChange(collection: string, put: Row[], del: string[]): boolean {
+  const table = tableByName(localName(collection));
+  if (!table) return false;
+  const skip = new Set([...unsavedIds(table.name), ...idsWrittenSince(table.name, 0)]);
+  table.applyRemote(Array.isArray(put) ? put : [], Array.isArray(del) ? del : [], skip);
+  useSyncStatus.setState({ checkedAt: Date.now() });
+  return true;
+}
 
 /** Shallow-merge a partial update into a row. */
 export async function patchRow<T extends Row>(table: Table<T>, id: string, changes: Partial<T>): Promise<void> {

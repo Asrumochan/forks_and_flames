@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { authRouter, initAuth, userFromRequest } from './lib/auth.js';
 import { dataRouter, initData } from './lib/data.js';
+import { eventsRouter } from './lib/events.js';
 import { filesRouter, initFiles, MAX_FILE_MB } from './lib/files.js';
 import { initStore } from './lib/store.js';
 
@@ -38,6 +39,9 @@ app.get('/api/health', (_req, res) => {
 
 // Uploaded photos, audio and video (multer → Cloudinary): /api/files/:id.
 app.use('/api/files', filesRouter);
+
+// Live updates: each device listens here and hears about changes made on the account's other devices.
+app.use('/api/events', eventsRouter);
 
 // Studio data: /api/data plus one set of endpoints per collection (/api/videos, /api/tasks, …).
 app.use('/api', dataRouter);
