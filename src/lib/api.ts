@@ -9,11 +9,26 @@ export const CLIENT_ID =
 
 export class ApiError extends Error {
   status?: number;
+  /** Cancelled because the app came back on screen and a fresh attempt follows: not a real failure. */
+  cancelled?: boolean;
   constructor(message: string, status?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
   }
+}
+
+// JSON requests in flight, so the ones a phone left hanging while the app was in the background can be cancelled.
+const inFlight = new Set<{ ctrl: AbortController; startedAt: number }>();
+const STALE = 'stale';
+
+/**
+ * Cancels JSON requests waiting longer than `olderThanMs` (uploads are left alone). Phones often drop the
+ * connections of an app in the background without telling it; call this when the app comes back on screen.
+ */
+export function abortStaleRequests(olderThanMs = 8_000) {
+  const now = Date.now();
+  for (const entry of inFlight) if (now - entry.startedAt > olderThanMs) entry.ctrl.abort(STALE);
 }
 
 async function request(
@@ -23,9 +38,12 @@ async function request(
   headers: Record<string, string> = {},
   timeoutMs = REQUEST_TIMEOUT_MS,
   keepalive = false,
+  cancellable = true,
 ): Promise<Response> {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  const entry = { ctrl, startedAt: Date.now() };
+  if (cancellable) inFlight.add(entry);
   let res: Response;
   try {
     res = await fetch(`${API_BASE}/api${path}`, {
@@ -36,11 +54,13 @@ async function request(
       headers: { ...authHeaders(), 'X-Client-Id': CLIENT_ID, ...headers },
     });
   } catch (err) {
+    if (ctrl.signal.reason === STALE) throw Object.assign(new ApiError('Cancelled, trying again.'), { cancelled: true });
     throw new ApiError(
       (err as Error).name === 'AbortError' ? 'The server took too long to answer.' : "Can't reach the server. Check your connection.",
     );
   } finally {
     window.clearTimeout(timer);
+    inFlight.delete(entry);
   }
   if (!res.ok) {
     if (res.status === 401) useAuth.getState().signOut();
@@ -78,7 +98,7 @@ export const listFiles = () => api<RemoteFile[]>('GET', '/files');
 export async function uploadFile(id: string, file: Blob, name?: string): Promise<{ url: string; size: number; mime: string }> {
   const form = new FormData();
   form.append('file', file, name ?? (file instanceof File ? file.name : id));
-  const res = await request('PUT', `/files/${encodeURIComponent(id)}`, form, {}, UPLOAD_TIMEOUT_MS);
+  const res = await request('PUT', `/files/${encodeURIComponent(id)}`, form, {}, UPLOAD_TIMEOUT_MS, false, false);
   return (await res.json()) as { url: string; size: number; mime: string };
 }
 

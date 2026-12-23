@@ -117,7 +117,8 @@ export async function trackFetch<T>(job: () => Promise<T>, quiet = false): Promi
     useSyncStatus.setState({ checkedAt: Date.now() });
     return result;
   } catch (err) {
-    syncError = (err as Error).message;
+    // Cancelled because the app came back on screen: a fresh fetch follows, so it isn't an error.
+    if (!(err as ApiError).cancelled) syncError = (err as Error).message;
     throw err;
   } finally {
     if (!quiet) syncJobs -= 1;
@@ -244,25 +245,45 @@ function scheduleFlush() {
   });
 }
 
-async function sendPending() {
-  const byTable = new Map<string, Op[]>();
-  for (const op of pending.values()) byTable.set(op.table, [...(byTable.get(op.table) ?? []), op]);
-  for (const [table, ops] of byTable) {
-    for (let i = 0; i < ops.length; i += BATCH_SIZE) {
-      const batch = ops.slice(i, i + BATCH_SIZE);
-      await api(
-        'POST',
-        `/${remoteName(table)}/bulk`,
-        { put: batch.filter((o) => o.row).map((o) => o.row), delete: batch.filter((o) => !o.row).map((o) => o.id) },
-        // In the background a phone may freeze the app any moment: let the request finish without it.
-        { keepalive: typeof document !== 'undefined' && document.visibilityState === 'hidden' },
-      );
-      for (const op of batch) {
-        const key = `${op.table}/${op.id}`;
-        if (pending.get(key) === op) pending.delete(key);
-      }
-      backUpPending();
+type Changes = Record<string, { put: Row[]; delete: string[] }>;
+
+// Servers from before POST /changes answer 404: then each list is saved with its own /bulk request.
+let changesEndpoint = true;
+
+/** Sends one batch of changes (all lists together) to the server. */
+async function sendChanges(changes: Changes) {
+  // In the background a phone may freeze the app any moment: let the request finish without it.
+  const keepalive = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  if (changesEndpoint) {
+    try {
+      await api('POST', '/changes', { changes }, { keepalive });
+      return;
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) throw err;
+      changesEndpoint = false;
     }
+  }
+  for (const [collection, { put, delete: del }] of Object.entries(changes)) {
+    await api('POST', `/${collection}/bulk`, { put, delete: del }, { keepalive });
+  }
+}
+
+async function sendPending() {
+  const ops = [...pending.values()];
+  for (let i = 0; i < ops.length; i += BATCH_SIZE) {
+    const batch = ops.slice(i, i + BATCH_SIZE);
+    const changes: Changes = {};
+    for (const op of batch) {
+      const entry = (changes[remoteName(op.table)] ??= { put: [], delete: [] });
+      if (op.row) entry.put.push(op.row);
+      else entry.delete.push(op.id);
+    }
+    await sendChanges(changes);
+    for (const op of batch) {
+      const key = `${op.table}/${op.id}`;
+      if (pending.get(key) === op) pending.delete(key);
+    }
+    backUpPending();
   }
   // Rows first, so the server never gets a file for a row it doesn't have yet.
   for (const [id, job] of [...pendingFiles]) if (!pending.has(`${job.table}/${id}`)) await sendFile(id, job);
@@ -319,6 +340,8 @@ export function flush(): Promise<boolean> {
         if (sent) queueMicrotask(() => savedListeners.forEach((listener) => listener()));
         return true;
       } catch (err) {
+        // Cancelled because the app came back on screen: the fresh sync that follows saves it.
+        if ((err as ApiError).cancelled) return false;
         if (!failing) {
           toast.error("Couldn't save your changes", {
             description: `${(err as Error).message} They'll be saved once the server is reachable.`,

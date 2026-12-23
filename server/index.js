@@ -34,7 +34,8 @@ app.use('/api', (req, res, next) => {
 app.use('/api/auth', authRouter);
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, storage: 'mongodb', time: new Date().toISOString() });
+  // `commit` (set by Render for each deploy) shows which version of the server is running.
+  res.json({ ok: true, storage: 'mongodb', commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null, time: new Date().toISOString() });
 });
 
 // Uploaded photos, audio and video (multer → Cloudinary): /api/files/:id.

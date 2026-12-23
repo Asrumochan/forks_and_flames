@@ -69,7 +69,8 @@ export async function deleteFiles(userId, ids) {
 /** Deletes files whose media / audio row no longer exists (after a whole-studio replace). */
 export async function pruneFiles(userId) {
   const owners = await Promise.all(
-    ['media', 'audio'].map((name) => getDb().collection(name).find({ userId }, { projection: { _id: 0, id: 1 } }).toArray()),
+    // Deleted rows leave tombstones (see data.js); their files go too.
+    ['media', 'audio'].map((name) => getDb().collection(name).find({ userId, _deleted: { $ne: true } }, { projection: { _id: 0, id: 1 } }).toArray()),
   );
   const keep = owners.flat().map((row) => row.id);
   const orphans = await files().find({ userId, id: { $nin: keep } }, { projection: { _id: 0, id: 1 } }).toArray();

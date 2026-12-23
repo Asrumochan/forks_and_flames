@@ -1,5 +1,5 @@
 import { ensurePipeline } from './actions';
-import { CLIENT_ID, api } from './api';
+import { CLIENT_ID, abortStaleRequests, api } from './api';
 import { authHeaders, useAuth } from './auth';
 import { API_BASE } from './config';
 import {
@@ -28,17 +28,35 @@ const REFRESH_EVERY_MS = 60_000;
 const SAFETY_CHECK_MS = 5 * 60_000;
 /** How often changes that couldn't be saved are tried again. */
 const RETRY_EVERY_MS = 20_000;
+/** The server sends a heartbeat every 25 s; a live connection silent for longer than this is dead. */
+const LIVE_SILENT_MS = 35_000;
 
 let loaded = false;
 let loading: Promise<void> | null = null;
 
-/** Replaces the data in memory with the server's, keeping changes made on this device after `since`. */
+type DataResponse = Record<string, unknown> & {
+  _meta?: { serverTime: number; full: boolean };
+  changes?: Record<string, Row[]>;
+  deleted?: Record<string, string[]>;
+};
+
+/** Server time of the data in memory: the next fetch asks only for what changed after it. */
+let lastServerTime: number | null = null;
+
+/**
+ * Brings the data in memory up to date with MongoDB: just the changes since the last fetch, or everything the
+ * first time. Changes made on this device after `since` stay as they are on screen.
+ */
 async function pullAll(since = currentWriteSeq()) {
-  const data = await api<Record<string, Row[]>>('GET', '/data');
+  const data = await api<DataResponse>('GET', lastServerTime ? `/data?since=${lastServerTime}` : '/data');
+  const meta = data._meta;
   for (const table of db.tables) {
+    const name = remoteName(table.name);
     const keep = new Set([...unsavedIds(table.name), ...idsWrittenSince(table.name, since)]);
-    table.load(data[remoteName(table.name)] ?? [], [...keep]);
+    if (!meta || meta.full) table.load((data[name] as Row[] | undefined) ?? [], [...keep]);
+    else table.applyRemote(data.changes?.[name] ?? [], data.deleted?.[name] ?? [], keep);
   }
+  lastServerTime = meta?.serverTime ?? null; // a server without `_meta` always sends everything
   forgetWritesUpTo(since);
 }
 
@@ -85,12 +103,13 @@ async function runSync(quiet: boolean): Promise<boolean> {
 /**
  * Saves this device's changes, then fetches the latest data (so edits from other devices show up).
  * Resolves true when everything is in sync. `quiet` runs (the automatic ones) don't show "Syncing…".
+ * `fresh` guarantees a run that starts from now (coming back to the app, when a running one may be stuck).
  */
-export function syncNow(quiet = false): Promise<boolean> {
+export function syncNow(quiet = false, fresh = false): Promise<boolean> {
   if (!loaded || !useAuth.getState().token) return Promise.resolve(false);
   if (!running) return (running = runSync(quiet));
   // The running sync hasn't fetched yet, so what it fetches will already include this request's changes.
-  if (!fetchStarted) return running;
+  if (!fetchStarted && !fresh) return running;
   // It's mid-fetch: run once more afterwards, so the result is never older than this request.
   queuedQuiet = queued ? queuedQuiet && quiet : quiet;
   if (!queued) {
@@ -114,6 +133,7 @@ type LiveEvent =
 let liveCtrl: AbortController | null = null;
 let liveRetry: number | undefined;
 let liveFailures = 0;
+let lastLiveActivity = 0;
 
 function onLiveEvent(event: LiveEvent) {
   if ('from' in event && event.from && event.from === CLIENT_ID) return; // this device's own change
@@ -140,9 +160,11 @@ async function listen(signal: AbortSignal) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  lastLiveActivity = Date.now();
   for (;;) {
     const { value, done } = await reader.read();
     if (done) return;
+    lastLiveActivity = Date.now(); // events and heartbeats both count
     buffer += decoder.decode(value, { stream: true });
     let end = buffer.indexOf('\n\n');
     while (end >= 0) {
@@ -193,10 +215,32 @@ function stopLive() {
   setLive(false);
 }
 
+/**
+ * Replaces a live connection that has gone silent (phones drop them while the app is in the background).
+ * `now` also opens one right away if there is none (instead of waiting for the next retry).
+ */
+function reviveLive(now = false) {
+  if (liveCtrl && Date.now() - lastLiveActivity > LIVE_SILENT_MS) {
+    stopLive();
+    startLive();
+  } else if (now) startLive();
+}
+
+/**
+ * The app is back on screen (or back online): cancel requests the phone left hanging, reconnect live updates and
+ * fetch whatever changed while it was away.
+ */
+function onResume() {
+  abortStaleRequests();
+  reviveLive(true);
+  void syncNow(true, true);
+}
+
 /** Clears the studio from memory (signing out). */
 export function resetStudio() {
   stopLive();
   loaded = false;
+  lastServerTime = null;
   discardPending();
   for (const table of db.tables) table.reset();
 }
@@ -214,20 +258,15 @@ if (typeof window !== 'undefined') {
   }, REFRESH_EVERY_MS);
   window.setInterval(() => {
     if (useSyncStatus.getState().phase === 'unsaved') void flush();
+    if (document.visibilityState === 'visible') reviveLive();
   }, RETRY_EVERY_MS);
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      startLive();
-      void syncNow(true);
-    }
+    if (document.visibilityState === 'visible') onResume();
     // Going to the background: send everything in one go, after open text fields have handed over their typing.
     else queueMicrotask(() => void flush());
   });
-  window.addEventListener('online', () => {
-    startLive();
-    void syncNow(true);
-  });
+  window.addEventListener('online', onResume);
   window.addEventListener('beforeunload', (event) => {
     if (!hasUnsavedChanges()) return;
     event.preventDefault();
