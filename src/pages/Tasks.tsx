@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Flag, Plus, Trash2, Wand2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import { ContentThumb, DateChip } from '../components/ui/domain';
 import { AnimatedCheck, EmptyState, PageHeader, ProgressRing, Segmented } from '../components/ui/motion';
 import { Card, Chip, Kbd } from '../components/ui/primitives';

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Database, Download, Monitor, Moon, Palette, Sun, Trash2, Upload, User } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import { DraftInput } from '../components/ui/DraftField';
 import { PageHeader, Switch } from '../components/ui/motion';
 import { Modal } from '../components/ui/overlays';

@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti';
-import { toast } from 'sonner';
+import { toast } from './toast';
 import { useUI } from '../store/ui';
 import { BUILT_IN_STAGES, CATEGORY_MAP, DEFAULT_STAGES, STARTER_TODOS } from './constants';
 import { db, defaultSettings, patchRow, type Table } from './db';

@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
 import { ChevronDown, ExternalLink, FileAudio, Flame, Heart, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import Waveform from '../components/audio/Waveform';
 import { EmptyState, PageHeader, Switch } from '../components/ui/motion';
 import { Menu, MenuItem, MenuSeparator, Modal } from '../components/ui/overlays';

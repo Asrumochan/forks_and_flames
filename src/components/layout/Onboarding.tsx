@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { celebrate } from '../../lib/actions';
 import { useAuth } from '../../lib/auth';
 import { AVATARS } from '../../lib/constants';

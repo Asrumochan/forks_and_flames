@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { AlertTriangle, Backpack, Loader2, MapPin, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import TripMap from '../components/trips/TripMap';
 import Checklist from '../components/ui/Checklist';
 import { DraftTextarea } from '../components/ui/DraftField';

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, CloudOff, RefreshCw, type LucideIcon } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { useSyncStatus, type SyncPhase } from '../../lib/db';
 import { useNow } from '../../lib/hooks';
 import { syncNow } from '../../lib/studio';

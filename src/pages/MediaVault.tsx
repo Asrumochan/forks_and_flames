@@ -7,7 +7,7 @@ import Zoom from 'yet-another-react-lightbox/plugins/zoom';
 import 'yet-another-react-lightbox/styles.css';
 import ReactPlayer from 'react-player';
 import { Download, ExternalLink, Heart, Link2, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import MediaThumb, { mediaSrc } from '../components/media/MediaThumb';
 import { EmptyState, PageHeader, Segmented } from '../components/ui/motion';
 import { Menu, MenuItem, MenuLabel, MenuSeparator, Modal } from '../components/ui/overlays';

@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from '../lib/live';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Copy, Dices, ExternalLink, Flame, Hash, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import { EmptyState, PageHeader, Segmented } from '../components/ui/motion';
 import { Modal } from '../components/ui/overlays';
 import { Badge, Button, Card, CardHeader, Chip, Field, Input, Select, Textarea } from '../components/ui/primitives';

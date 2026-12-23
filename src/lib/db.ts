@@ -1,4 +1,4 @@
-import { toast } from 'sonner';
+import { setSaveWaiter, toast } from './toast';
 import { create } from 'zustand';
 import { ApiError, api, deleteFile, uploadFile } from './api';
 import { useAuth } from './auth';
@@ -100,8 +100,10 @@ let syncJobs = 0;
 let syncError: string | null = null;
 
 function updateSyncStatus() {
+  const waiting = pending.size > 0 || pendingFiles.size > 0;
+  // Changes on their way to the server show as "Syncing…" until it answers; "Not saved" only after a save failed.
   const phase: SyncPhase =
-    syncJobs > 0 ? 'syncing' : pending.size || pendingFiles.size ? 'unsaved' : syncError ? 'offline' : 'synced';
+    syncJobs > 0 || (waiting && !failing) ? 'syncing' : waiting ? 'unsaved' : syncError ? 'offline' : 'synced';
   useSyncStatus.setState({ phase, error: syncError });
 }
 
@@ -217,6 +219,7 @@ function queueOp(op: Op) {
   pending.set(key, { ...op, at: Date.now() });
   writtenAt.set(key, ++writeSeq);
   backUpPending();
+  updateSyncStatus();
   scheduleFlush();
 }
 
@@ -227,6 +230,7 @@ function queueFile(table: string, id: string, blob: Blob) {
     return;
   }
   pendingFiles.set(id, { table, id, blob });
+  updateSyncStatus();
   scheduleFlush();
 }
 
@@ -335,6 +339,9 @@ export function flush(): Promise<boolean> {
 }
 
 export const hasUnsavedChanges = () => pending.size > 0 || pendingFiles.size > 0 || flushing !== null;
+
+// Success messages ("Task added") wait until the server has confirmed the changes (see toast.ts).
+setSaveWaiter(() => (hasUnsavedChanges() ? flush() : null));
 
 /** Ids in `table` with changes that haven't reached the server yet. */
 export const unsavedIds = (table: string) => [...pending.values()].filter((o) => o.table === table).map((o) => o.id);

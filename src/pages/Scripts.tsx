@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { Editor } from '@tiptap/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Clipboard, MonitorPlay, Plus, RefreshCw, Search, Sparkles, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import ScriptEditor from '../components/scripts/ScriptEditor';
 import { EmptyState, PageHeader, ProgressBar } from '../components/ui/motion';
 import { Menu, MenuItem, MenuLabel } from '../components/ui/overlays';

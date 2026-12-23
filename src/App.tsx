@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import AppShell, { useThemeController } from './components/layout/AppShell';
+import Hud from './components/ui/Hud';
 import { Button } from './components/ui/primitives';
 import { fetchMe, useAuth } from './lib/auth';
 import { loadStudio } from './lib/studio';
@@ -145,6 +146,7 @@ export default function App() {
   return (
     <BrowserRouter basename={ROUTER_BASENAME}>
       <AuthGate />
+      <Hud />
     </BrowserRouter>
   );
 }

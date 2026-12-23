@@ -1,7 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { Toaster } from 'sonner';
 import { cn } from '../../lib/utils';
-import { useMediaQuery } from '../../lib/hooks';
 import { useUI } from '../../store/ui';
 import ContentDrawer from '../content/ContentDrawer';
 import Teleprompter from '../scripts/Teleprompter';
@@ -51,8 +49,6 @@ function useHotkeys() {
 export default function AppShell({ children }: { children: ReactNode }) {
   useHotkeys();
   const collapsed = useUI((s) => s.sidebarCollapsed);
-  const isDark = useUI((s) => s.isDark);
-  const isPhone = !useMediaQuery('(min-width: 1024px)');
 
   return (
     <div className="relative min-h-screen">
@@ -67,13 +63,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <ContentDrawer />
       <Teleprompter />
       <Onboarding />
-      <Toaster
-        position={isPhone ? 'top-center' : 'bottom-right'}
-        theme={isDark ? 'dark' : 'light'}
-        richColors
-        closeButton
-        toastOptions={{ className: 'font-sans' }}
-      />
     </div>
   );
 }

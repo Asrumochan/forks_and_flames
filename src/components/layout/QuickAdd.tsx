@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { Flame } from 'lucide-react';
 import { db } from '../../lib/db';
 import { createContent, createTask } from '../../lib/actions';

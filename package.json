@@ -42,7 +42,6 @@
     "react-leaflet": "^4.2.1",
     "react-player": "^2.16.0",
     "react-router-dom": "^6.26.2",
-    "sonner": "^1.5.0",
     "tailwind-merge": "^2.5.2",
     "wavesurfer.js": "^7.8.6",
     "yet-another-react-lightbox": "^3.21.6",

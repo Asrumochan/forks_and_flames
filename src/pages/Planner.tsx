@@ -24,7 +24,7 @@ import {
   subMonths,
 } from 'date-fns';
 import { CalendarDays, ChevronLeft, ChevronRight, List, Plus } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import { EmptyState, PageHeader, Segmented } from '../components/ui/motion';
 import { Button, Card } from '../components/ui/primitives';
 import { updateContent } from '../lib/actions';
