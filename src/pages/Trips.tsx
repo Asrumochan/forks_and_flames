@@ -8,7 +8,7 @@ import Checklist from '../components/ui/Checklist';
 import { DraftTextarea } from '../components/ui/DraftField';
 import { AnimatedCheck, EmptyState, PageHeader, ProgressBar } from '../components/ui/motion';
 import { Modal } from '../components/ui/overlays';
-import { Button, Card, CardHeader, Chip, Field, Input } from '../components/ui/primitives';
+import { Button, Card, CardHeader, Chip, DateInput, Field, Input } from '../components/ui/primitives';
 import { deleteWithUndo } from '../lib/actions';
 import { GEAR_PRESET, SPOT_TYPES, SPOT_TYPE_MAP } from '../lib/constants';
 import { db, patchRow } from '../lib/db';
@@ -124,10 +124,10 @@ function NewTripModal({ open, onOpenChange, onCreated }: { open: boolean; onOpen
             <Input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Jaipur, India" />
           </Field>
           <Field label="Start date">
-            <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateInput value={start} onChange={(e) => setStart(e.target.value)} />
           </Field>
           <Field label="End date">
-            <Input type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
+            <DateInput value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
           </Field>
           <Field label="Budget" className="sm:col-span-2">
             <Input type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="30000" />

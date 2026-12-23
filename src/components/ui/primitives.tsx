@@ -4,10 +4,9 @@ import {
   type HTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
-import { ChevronDown, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 // ───────────────────────── Button ─────────────────────────
@@ -143,19 +142,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   return <textarea ref={ref} className={cn('input-base min-h-[96px] resize-y leading-relaxed', className)} {...props} />;
 });
 
-export const Select = forwardRef<
-  HTMLSelectElement,
-  SelectHTMLAttributes<HTMLSelectElement> & { wrapperClassName?: string }
->(function Select({ className, wrapperClassName, children, ...props }, ref) {
-  return (
-    <div className={cn('relative', wrapperClassName)}>
-      <select ref={ref} className={cn('input-base cursor-pointer appearance-none pr-9', className)} {...props}>
-        {children}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-    </div>
-  );
-});
+// Dropdowns and date fields use the app's own panels instead of the browser's default pickers.
+export { DateInput, Select } from './pickers';
 
 export function Field({
   label,

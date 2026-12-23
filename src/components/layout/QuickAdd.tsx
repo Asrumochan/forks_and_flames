@@ -17,7 +17,7 @@ import type { Category, Format, Platform, Priority, Stage, TaskTag } from '../..
 import { cn, nowISO, pick, uid } from '../../lib/utils';
 import { useUI, type QuickAddKind } from '../../store/ui';
 import { Modal } from '../ui/overlays';
-import { Button, Chip, Field, Input, Select, Textarea } from '../ui/primitives';
+import { Button, Chip, DateInput, Field, Input, Select, Textarea } from '../ui/primitives';
 import { Segmented } from '../ui/motion';
 import { PlatformIcon } from '../ui/domain';
 
@@ -201,10 +201,10 @@ export default function QuickAdd() {
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Shoot date">
-                <Input type="date" value={shootDate} onChange={(e) => setShootDate(e.target.value)} />
+                <DateInput value={shootDate} onChange={(e) => setShootDate(e.target.value)} />
               </Field>
               <Field label="Publish date">
-                <Input type="date" value={publishDate} onChange={(e) => setPublishDate(e.target.value)} />
+                <DateInput value={publishDate} onChange={(e) => setPublishDate(e.target.value)} />
               </Field>
             </div>
           </>
@@ -214,7 +214,7 @@ export default function QuickAdd() {
           <>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Due date">
-                <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+                <DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
               </Field>
               <Field label="Priority">
                 <Select value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>

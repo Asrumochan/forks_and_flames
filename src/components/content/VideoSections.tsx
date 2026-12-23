@@ -29,7 +29,7 @@ import Checklist from '../ui/Checklist';
 import { DateChip, PlatformIcon, UploadStateChip } from '../ui/domain';
 import { DraftInput, DraftTextarea } from '../ui/DraftField';
 import { AnimatedCheck, ProgressBar } from '../ui/motion';
-import { Button, Chip, Field, Input, Select } from '../ui/primitives';
+import { Button, Chip, DateInput, Field, Select } from '../ui/primitives';
 
 type Save = (changes: Partial<ContentItem>) => Promise<void>;
 interface SectionProps {
@@ -86,10 +86,10 @@ export function DetailsSection({ item, save }: SectionProps) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <Field label="Shoot date">
-        <Input type="date" value={item.shootDate ?? ''} onChange={(e) => void save({ shootDate: e.target.value || undefined })} />
+        <DateInput value={item.shootDate ?? ''} onChange={(e) => void save({ shootDate: e.target.value || undefined })} />
       </Field>
       <Field label="Publish date">
-        <Input type="date" value={item.publishDate ?? ''} onChange={(e) => void save({ publishDate: e.target.value || undefined })} />
+        <DateInput value={item.publishDate ?? ''} onChange={(e) => void save({ publishDate: e.target.value || undefined })} />
       </Field>
       <Field label="Format">
         <Select value={item.format} onChange={(e) => void save({ format: e.target.value as Format })}>
