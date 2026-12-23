@@ -10,7 +10,7 @@ import { Badge, Button, Card, Chip, Field, Input, Select, Textarea } from '../co
 import { deleteWithUndo } from '../lib/actions';
 import { uploadProblem } from '../lib/config';
 import { AUDIO_SOURCES, AUDIO_SOURCE_MAP, LICENSES, LICENSE_MAP, MOODS, MOOD_MAP } from '../lib/constants';
-import { db, isFileUploading, patchRow, useSyncStatus } from '../lib/db';
+import { db, fileUploadError, isFileUploading, patchRow, retryFileUpload, useSyncStatus } from '../lib/db';
 import { blobUrl, releaseBlobUrl, useAudio, useContents } from '../lib/hooks';
 import type { AudioSource, AudioTrack, License, Mood } from '../lib/types';
 import { bytes, cn, isAudioFileUrl, isValidUrl, nowISO, uid } from '../lib/utils';
@@ -202,7 +202,7 @@ function TrackForm({ open, onOpenChange, track }: { open: boolean; onOpenChange:
 
 function TrackRow({ track, usedIn, expanded, onToggle, onEdit }: { track: AudioTrack; usedIn: number; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
   const uploading = isFileUploading('audio', track.id);
-  const uploadFailed = !!track.fileBlob && !track.fileUrl && !uploading;
+  const uploadFailed = !!fileUploadError('audio', track.id);
   const fileUrl = (track.fileBlob && blobUrl(track.id, track.fileBlob)) || track.fileUrl;
   const playable = fileUrl ?? (track.url && isAudioFileUrl(track.url) ? track.url : undefined);
   return (
@@ -292,6 +292,16 @@ function TrackRow({ track, usedIn, expanded, onToggle, onEdit }: { track: AudioT
           <MenuItem icon={<Pencil />} onSelect={onEdit}>
             Edit
           </MenuItem>
+          <MenuItem
+            icon={<FileAudio />}
+            onSelect={() => {
+              if (!retryFileUpload('audio', track.id)) {
+                toast.error('This file is no longer available to retry', { description: 'Pick the file again and save once more.' });
+              }
+            }}
+          >
+            Retry upload
+          </MenuItem>
           <MenuItem icon={<Flame />} onSelect={() => void patchRow(db.audio, track.id, { trending: !track.trending })}>
             {track.trending ? 'Unmark trending' : 'Mark trending'}
           </MenuItem>
@@ -362,7 +372,7 @@ export default function AudioLibrary() {
     );
   });
   const uploadingCount = tracks.filter((t) => isFileUploading('audio', t.id)).length;
-  const failedCount = tracks.filter((t) => t.fileBlob && !t.fileUrl && !isFileUploading('audio', t.id)).length;
+  const failedCount = tracks.filter((t) => !!fileUploadError('audio', t.id)).length;
 
   const openNew = () => {
     setEditing(null);

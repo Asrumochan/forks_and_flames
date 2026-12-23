@@ -15,7 +15,7 @@ import { Button, Chip, Field, Input, Select } from '../components/ui/primitives'
 import { deleteWithUndo } from '../lib/actions';
 import { useBackToClose } from '../lib/backToClose';
 import { uploadProblem } from '../lib/config';
-import { db, isFileUploading, patchRow, useSyncStatus } from '../lib/db';
+import { db, fileUploadError, isFileUploading, patchRow, retryFileUpload, useSyncStatus } from '../lib/db';
 import { releaseBlobUrl, useContents, useMedia } from '../lib/hooks';
 import type { MediaAsset } from '../lib/types';
 import { bytes, cn, downloadBlob, hostname, isValidUrl, linkKind, nowISO, uid, youtubeId } from '../lib/utils';
@@ -108,7 +108,7 @@ export default function MediaVault() {
 
   const totalUploaded = media.reduce((s, m) => s + (m.source === 'upload' ? m.size ?? 0 : 0), 0);
   const uploading = media.filter((m) => isFileUploading('media', m.id)).length;
-  const failed = media.filter((m) => m.source === 'upload' && m.blob && !m.url && !isFileUploading('media', m.id)).length;
+  const failed = media.filter((m) => !!fileUploadError('media', m.id)).length;
 
   return (
     <div {...getRootProps()} className="relative outline-none">
@@ -202,7 +202,7 @@ export default function MediaVault() {
                       </span>
                     </div>
                   )}
-                  {m.source === 'upload' && m.blob && !m.url && !isFileUploading('media', m.id) && (
+                  {m.source === 'upload' && fileUploadError('media', m.id) && (
                     <div className="pointer-events-none absolute inset-x-2 top-2 z-[2] inline-flex items-center gap-1 rounded-full bg-rose-600/90 px-2 py-1 text-[11px] font-semibold text-white">
                       <AlertTriangle className="h-3.5 w-3.5" />
                       Upload failed
@@ -236,6 +236,18 @@ export default function MediaVault() {
                       <MenuItem icon={<Download />} onSelect={() => download(m)}>
                         {m.source === 'upload' ? 'Download' : 'Open link'}
                       </MenuItem>
+                      {m.source === 'upload' && (
+                        <MenuItem
+                          icon={<UploadCloud />}
+                          onSelect={() => {
+                            if (!retryFileUpload('media', m.id)) {
+                              toast.error('This file is no longer available to retry', { description: 'Pick the file again and upload once more.' });
+                            }
+                          }}
+                        >
+                          Retry upload
+                        </MenuItem>
+                      )}
                       {m.url && (
                         <MenuItem icon={<ExternalLink />} onSelect={() => window.open(m.url, '_blank', 'noopener')}>
                           Open in new tab

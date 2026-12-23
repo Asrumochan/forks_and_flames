@@ -39,6 +39,7 @@ const FILES: Record<string, { file: string; url: string }> = {
   audio: { file: 'fileBlob', url: 'fileUrl' },
 };
 const BATCH_SIZE = 500;
+const UPLOAD_CONCURRENCY = 3;
 
 // ───────────────────────── Change notifications ─────────────────────────
 const listeners = new Set<() => void>();
@@ -65,6 +66,7 @@ export function subscribe(listener: () => void): () => void {
 type FileJob = { table: string; id: string; blob: Blob };
 const pending = new Map<string, Op>();
 const pendingFiles = new Map<string, FileJob>();
+const failedFiles = new Map<string, string>();
 let flushing: Promise<boolean> | null = null;
 let flushQueued = false;
 let failing = false;
@@ -234,6 +236,7 @@ function queueFile(table: string, id: string, blob: Blob) {
     return;
   }
   pendingFiles.set(id, { table, id, blob });
+  failedFiles.delete(`${table}/${id}`);
   updateSyncStatus();
   scheduleFlush();
 }
@@ -289,7 +292,11 @@ async function sendPending() {
     backUpPending();
   }
   // Rows first, so the server never gets a file for a row it doesn't have yet.
-  for (const [id, job] of [...pendingFiles]) if (!pending.has(`${job.table}/${id}`)) await sendFile(id, job);
+  const ready = [...pendingFiles].filter(([id, job]) => !pending.has(`${job.table}/${id}`));
+  for (let i = 0; i < ready.length; i += UPLOAD_CONCURRENCY) {
+    const chunk = ready.slice(i, i + UPLOAD_CONCURRENCY);
+    await Promise.all(chunk.map(([id, job]) => sendFile(id, job)));
+  }
 }
 
 async function sendFile(id: string, job: FileJob) {
@@ -306,6 +313,7 @@ async function sendFile(id: string, job: FileJob) {
     const status = err instanceof ApiError ? err.status : undefined;
     if (status === undefined || status >= 500 && status !== 503) throw err;
     if (pendingFiles.get(id) === job) pendingFiles.delete(id);
+    failedFiles.set(`${job.table}/${id}`, (err as Error).message);
     toast.error(`Couldn't upload ${name}`, { description: (err as Error).message });
     return;
   }
@@ -314,6 +322,7 @@ async function sendFile(id: string, job: FileJob) {
     return;
   }
   pendingFiles.delete(id);
+  failedFiles.delete(`${job.table}/${id}`);
   if (!table?.peek(id)) {
     toast.dismiss(toastId);
     await deleteFile(id); // the row was deleted during the upload
@@ -370,6 +379,17 @@ export const isFileUploading = (table: string, id: string) => {
   const job = pendingFiles.get(id);
   return !!job && job.table === table;
 };
+/** Why the upload failed (if it did). */
+export const fileUploadError = (table: string, id: string) => failedFiles.get(`${table}/${id}`);
+/** Tries the upload again for this row's current picked file. */
+export const retryFileUpload = (table: string, id: string) => {
+  const field = FILES[table]?.file;
+  const row = tableByName(table)?.peek(id) as unknown as Record<string, unknown> | undefined;
+  const file = field ? row?.[field] : undefined;
+  if (!(file instanceof Blob)) return false;
+  queueFile(table, id, file);
+  return true;
+};
 
 // Success messages ("Task added") wait until the server has confirmed the changes (see toast.ts).
 setSaveWaiter(() => (hasUnsavedChanges() ? flush() : null));
@@ -382,6 +402,7 @@ export function discardPending() {
   pending.clear();
   pendingFiles.clear();
   writtenAt.clear();
+  failedFiles.clear();
   failing = false;
   syncError = null;
   useSyncStatus.setState({ savedAt: null, checkedAt: null, pendingUploads: 0 });
