@@ -43,21 +43,9 @@ const ADD_BUTTON =
 const ROW = 'flex items-center gap-3 rounded-2xl bg-white/70 px-3 py-2.5 ring-1 ring-stone-200/70 dark:bg-white/[0.04] dark:ring-white/10';
 const REMOVE = 'reveal-on-hover shrink-0 rounded-lg p-2 text-stone-400 transition hover:bg-rose-500/10 hover:text-rose-600 sm:p-1.5';
 
-/** Collapsible card; starts open when it already holds something (or when `defaultOpen`). */
-function Section({
-  emoji,
-  title,
-  summary,
-  defaultOpen,
-  children,
-}: {
-  emoji: string;
-  title: string;
-  summary?: ReactNode;
-  defaultOpen?: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(!!defaultOpen);
+/** Collapsible card. Always starts closed — the summary shows what's inside, and a tap opens it. */
+function Section({ emoji, title, summary, children }: { emoji: string; title: string; summary?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
     <section className="rounded-3xl bg-stone-900/[0.025] ring-1 ring-stone-200/70 dark:bg-white/[0.03] dark:ring-white/10">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
@@ -130,7 +118,7 @@ export function TodoSection({ item, tasks }: { item: ContentItem; tasks: Task[] 
   const sorted = [...tasks].sort((a, b) => Number(a.done) - Number(b.done) || a.order - b.order);
   const done = tasks.filter((t) => t.done).length;
   return (
-    <Section emoji="✅" title="To-do checklist" summary={tasks.length ? `${done}/${tasks.length}` : undefined} defaultOpen>
+    <Section emoji="✅" title="To-do checklist" summary={tasks.length ? `${done}/${tasks.length}` : undefined}>
       {tasks.length > 0 && <ProgressBar value={(done / tasks.length) * 100} className="h-1.5" label="To-dos done" />}
       <ul className="space-y-1">
         <AnimatePresence initial={false}>
@@ -205,7 +193,7 @@ export function InspirationSection({ item, save }: SectionProps) {
   };
 
   return (
-    <Section emoji="✨" title="Inspiration reels" summary={links.length || undefined} defaultOpen={links.length > 0}>
+    <Section emoji="✨" title="Inspiration reels" summary={links.length || undefined}>
       <div className="space-y-2">
         {links.map((l) => {
           const platform = platformOf(l.url);
@@ -260,7 +248,7 @@ export function IngredientsSection({ item, save }: SectionProps) {
   const ready = items.filter((i) => i.done).length;
 
   return (
-    <Section emoji="🧂" title="Ingredients" summary={items.length ? `${ready}/${items.length} ready` : undefined} defaultOpen={items.length > 0}>
+    <Section emoji="🧂" title="Ingredients" summary={items.length ? `${ready}/${items.length} ready` : undefined}>
       <Checklist
         items={items}
         onChange={(next) =>
@@ -283,7 +271,7 @@ export function RecipeSection({ item, save }: SectionProps) {
   const caption = () => recipeCaption(item, recipe);
 
   return (
-    <Section emoji="👩‍🍳" title="Recipe steps" summary={recipe.steps.length ? `${recipe.steps.length} steps` : undefined} defaultOpen={recipe.steps.length > 0}>
+    <Section emoji="👩‍🍳" title="Recipe steps" summary={recipe.steps.length ? `${recipe.steps.length} steps` : undefined}>
       <Field label="Method" hint="One step per line">
         <DraftTextarea
           rows={6}
@@ -336,7 +324,7 @@ export function RecipeSection({ item, save }: SectionProps) {
 export function TitleIdeasSection({ item, save }: SectionProps) {
   const ideas = item.titleIdeas ?? [];
   return (
-    <Section emoji="🏷️" title="Title / name ideas" summary={ideas.length || undefined} defaultOpen={ideas.length > 0}>
+    <Section emoji="🏷️" title="Title / name ideas" summary={ideas.length || undefined}>
       <div className="space-y-2">
         {ideas.map((t) => {
           const current = t === item.title;
@@ -368,7 +356,7 @@ export function CaptionSection({ item, save }: SectionProps) {
   const sets = useLiveQuery(() => db.hashtags.toArray(), [], [] as HashtagSet[]);
   const caption = item.caption ?? '';
   return (
-    <Section emoji="💬" title="Caption & hashtags" summary={caption ? `${caption.length} chars` : undefined} defaultOpen={!!caption}>
+    <Section emoji="💬" title="Caption & hashtags" summary={caption ? `${caption.length} chars` : undefined}>
       <DraftTextarea rows={7} value={caption} onCommit={(v) => void save({ caption: v || undefined })} placeholder="Hook line, story, call to action, hashtags…" />
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -470,7 +458,7 @@ export function AudioSection({ item, save }: SectionProps) {
   };
 
   return (
-    <Section emoji="🎵" title="Audio choices" summary={attached.length || undefined} defaultOpen={attached.length > 0}>
+    <Section emoji="🎵" title="Audio choices" summary={attached.length || undefined}>
       <div className="space-y-2">
         {attached.map((a) => (
           <div key={a.id} className={cn(ROW, 'group')}>
@@ -535,7 +523,7 @@ export function AudioSection({ item, save }: SectionProps) {
 export function ShotsSection({ item, save }: SectionProps) {
   const done = item.shots.filter((s) => s.done).length;
   return (
-    <Section emoji="🎥" title="Shot list" summary={item.shots.length ? `${done}/${item.shots.length}` : undefined} defaultOpen={item.shots.length > 0}>
+    <Section emoji="🎥" title="Shot list" summary={item.shots.length ? `${done}/${item.shots.length}` : undefined}>
       <Checklist
         items={item.shots}
         onChange={(shots) => void save({ shots })}
@@ -562,7 +550,7 @@ export function PlatformsSection({ item, save }: SectionProps) {
   };
 
   return (
-    <Section emoji="🚀" title="Where to upload" summary={item.uploads.length ? `${live}/${item.uploads.length} live` : undefined} defaultOpen={live > 0}>
+    <Section emoji="🚀" title="Where to upload" summary={item.uploads.length ? `${live}/${item.uploads.length} live` : undefined}>
       <div className="flex flex-wrap gap-2">
         {PLATFORMS.map((p) => {
           const on = item.platforms.includes(p.id);
@@ -656,7 +644,7 @@ export function ScriptSection({ item }: { item: ContentItem }) {
   };
 
   return (
-    <Section emoji="✍️" title="Script" summary={scripts.length || undefined} defaultOpen={scripts.length > 0}>
+    <Section emoji="✍️" title="Script" summary={scripts.length || undefined}>
       {scripts.map((s) => (
         <div key={s.id} className="overflow-hidden rounded-2xl bg-white/70 ring-1 ring-stone-200/70 dark:bg-white/[0.04] dark:ring-white/10">
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
@@ -705,7 +693,7 @@ export function ScriptSection({ item }: { item: ContentItem }) {
 export function NotesSection({ item, save }: SectionProps) {
   const filled = !!(item.notes || item.description);
   return (
-    <Section emoji="📝" title="Notes & other info" defaultOpen={filled}>
+    <Section emoji="📝" title="Notes & other info" summary={filled ? 'Added' : undefined}>
       <Field label="Hook / story">
         <DraftTextarea rows={3} value={item.description ?? ''} onCommit={(v) => void save({ description: v || undefined })} placeholder="What will make people stop scrolling?" />
       </Field>
