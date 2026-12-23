@@ -17,7 +17,7 @@ export async function initStore() {
     await loadState();
     return 'local file (data/state.json)';
   }
-  const dbName = (process.env.DB_NAME || '').trim() || 'cook';
+  const dbName = (process.env.DB_NAME || '').trim() || 'forks_and_flames';
   const client = new MongoClient(uri, { ignoreUndefined: true });
   await client.connect();
   collection = client.db(dbName).collection('state');

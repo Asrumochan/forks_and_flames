@@ -75,7 +75,7 @@ CORS_ORIGIN=http://localhost:5173
 # Optional: keep the server's data in MongoDB instead of server/data/state.json.
 # Can be the same Atlas cluster another app uses; this server only touches DB_NAME.
 MONGODB_URI=
-DB_NAME=cook
+DB_NAME=forks_and_flames
 
 # Optional shared secret; paste the same value in Settings → Integrations → Server key
 API_KEY=
@@ -118,9 +118,9 @@ Then run `npm run dev:all`, open **Updates**, check the server shows **Online**,
 
 Without `MONGODB_URI`, the server saves its data in `server/data/state.json`. That's fine on your own computer, but hosts such as Render's free tier wipe local files whenever the server restarts. The server then forgets the synced snapshot and your settings until you next open the studio (so no digests in the meantime), along with the record of alerts already sent (so some could go out twice). Set `MONGODB_URI` to keep this data in MongoDB instead.
 
-- **What's stored:** one document (`_id: "studio"`) in the `state` collection of the `cook` database (change it with `DB_NAME`). It holds the synced snapshot, your contacts, channel and automation settings, and the log of sent digests and alerts. Scripts, media and analytics still stay in your browser.
+- **What's stored:** one document (`_id: "studio"`) in the `state` collection of the `forks_and_flames` database (change it with `DB_NAME`). You don't need to create the database yourself: MongoDB creates it the first time the server saves. It holds the synced snapshot, your contacts, channel and automation settings, and the log of sent digests and alerts. Scripts, media and analytics still stay in your browser.
 - **Sharing a cluster:** you can reuse another app's Atlas connection string. This server only reads and writes its own database, and Atlas creates it on the first save.
-- **Checking it works:** the server log shows `data → MongoDB (database "cook")` at startup, and `/api/health` returns `"storage": "mongodb"`.
+- **Checking it works:** the server log shows `data → MongoDB (database "forks_and_flames")` at startup, and `/api/health` returns `"storage": "mongodb"`.
 
 ---
 
@@ -192,12 +192,12 @@ External services, used only when you trigger them: OpenStreetMap / CARTO map ti
   - The deployed studio keeps its own browser storage, separate from `localhost`. To move your data, use **Settings → Export backup** locally, then restore that backup on the live site.
 - **Studio elsewhere:** `npm run build` → host `dist/` on Netlify, Vercel or Cloudflare Pages. Add an SPA rewrite (all routes → `/index.html`).
 - **Server:** deploy `server/` to Render, Railway or a VPS with `HOST=0.0.0.0`, `API_KEY`, `NOTIFY_*`, `MONGODB_URI` and `CORS_ORIGIN=https://your-studio-domain` (for GitHub Pages: `https://asrumochan.github.io`, with no path). Then set the URL and key in **Settings → Integrations**.
-- **Render:** push this project to GitHub and create a **Blueprint** from it. `render.yaml` sets up the `cook-api` service, generates `API_KEY` and asks for `MONGODB_URI` and `CORS_ORIGIN`. Add the `NOTIFY_*`, `SMTP_*` and `TWILIO_*` variables under the service's **Environment** tab. The free tier sleeps after 15 minutes without requests, and scheduled digests can't go out while it's asleep.
+- **Render:** push this project to GitHub and create a **Blueprint** from it. `render.yaml` sets up the `cook-api` service, generates `API_KEY`, uses the `forks_and_flames` database, allows requests from the GitHub Pages studio (`CORS_ORIGIN`) and asks for `MONGODB_URI`. Add the `NOTIFY_*`, `SMTP_*` and `TWILIO_*` variables under the service's **Environment** tab. The free tier sleeps after 15 minutes without requests, and scheduled digests can't go out while it's asleep.
 
 ## 🧯 Troubleshooting
 
 - **Map tiles or place search not loading:** your network may block OpenStreetMap/CARTO. Pins still save, and the map comes back on another network.
 - **"Server offline" on Updates:** run `npm run dev:all` (or `npm run server`) and check the terminal for which channels show ✅.
-- **Server exits with "Could not load the saved state":** check `MONGODB_URI`, that Atlas **Network Access** allows the server's IP address, and that the database user can read and write the `cook` database.
+- **Server exits with "Could not load the saved state":** check `MONGODB_URI`, that Atlas **Network Access** allows the server's IP address, and that the database user can read and write the `forks_and_flames` database.
 - **WhatsApp not arriving:** re-send the sandbox `join <code>` message (it expires after 72h of inactivity) and include the country code in your number.
 - **Audio link won't preview:** streaming-site links (Instagram, Spotify) can't be played inside the browser. Upload the file to get a waveform.

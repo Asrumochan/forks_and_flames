@@ -11,10 +11,10 @@ services:
       - key: MONGODB_URI
         sync: false
       - key: DB_NAME
-        value: cook
+        value: forks_and_flames
+      - key: CORS_ORIGIN
+        value: https://asrumochan.github.io
       - key: HOST
         value: 0.0.0.0
       - key: API_KEY
         generateValue: true
-      - key: CORS_ORIGIN
-        sync: false
