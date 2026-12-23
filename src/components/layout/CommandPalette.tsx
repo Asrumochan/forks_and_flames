@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Command } from 'cmdk';
 import { CheckCircle2, Circle, Clapperboard, Lightbulb, ListTodo, MonitorPlay, Moon, ScrollText, Search, Sun } from 'lucide-react';
+import { useBackToClose } from '../../lib/backToClose';
 import { useContents, useScripts, useStageLookup, useTasks } from '../../lib/hooks';
 import { useUI } from '../../store/ui';
 import { Kbd } from '../ui/primitives';
@@ -13,6 +14,7 @@ const ITEM =
 export default function CommandPalette() {
   const open = useUI((s) => s.palette);
   const setPalette = useUI((s) => s.setPalette);
+  useBackToClose(open, () => setPalette(false));
   const openContent = useUI((s) => s.openContent);
   const openQuickAdd = useUI((s) => s.openQuickAdd);
   const openTeleprompter = useUI((s) => s.openTeleprompter);

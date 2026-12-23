@@ -45,6 +45,7 @@ export default function Onboarding() {
     <Modal
       open={open}
       onOpenChange={() => undefined}
+      closeOnBack={false}
       size="md"
       title={
         <span>

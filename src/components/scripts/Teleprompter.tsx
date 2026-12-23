@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useBackToClose } from '../../lib/backToClose';
 import { useLiveQuery } from '../../lib/live';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -10,6 +11,7 @@ import { useUI } from '../../store/ui';
 export default function Teleprompter() {
   const id = useUI((s) => s.teleprompterId);
   const close = useUI((s) => s.closeTeleprompter);
+  useBackToClose(!!id, close);
   const script = useLiveQuery(() => (id ? db.scripts.get(id) : undefined), [id]);
 
   const [playing, setPlaying] = useState(false);

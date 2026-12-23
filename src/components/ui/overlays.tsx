@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { X } from 'lucide-react';
+import { useBackToClose } from '../../lib/backToClose';
 import { cn } from '../../lib/utils';
 import { Button } from './primitives';
 
@@ -22,6 +23,7 @@ export function Modal({
   footer,
   size = 'md',
   className,
+  closeOnBack = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -31,7 +33,10 @@ export function Modal({
   footer?: ReactNode;
   size?: keyof typeof MODAL_SIZES;
   className?: string;
+  /** The phone's Back button closes the dialog (turn off for dialogs that can't be dismissed). */
+  closeOnBack?: boolean;
 }) {
+  useBackToClose(open && closeOnBack, () => onOpenChange(false));
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -83,6 +88,7 @@ export function Drawer({
   className?: string;
   hideTitle?: boolean;
 }) {
+  useBackToClose(open, () => onOpenChange(false));
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>

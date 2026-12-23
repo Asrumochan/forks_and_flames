@@ -13,6 +13,7 @@ import { EmptyState, PageHeader, Segmented } from '../components/ui/motion';
 import { Menu, MenuItem, MenuLabel, MenuSeparator, Modal } from '../components/ui/overlays';
 import { Button, Chip, Field, Input, Select } from '../components/ui/primitives';
 import { deleteWithUndo } from '../lib/actions';
+import { useBackToClose } from '../lib/backToClose';
 import { uploadProblem } from '../lib/config';
 import { db, patchRow } from '../lib/db';
 import { releaseBlobUrl, useContents, useMedia } from '../lib/hooks';
@@ -29,6 +30,7 @@ export default function MediaVault() {
   const [favOnly, setFavOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [lightboxIndex, setLightboxIndex] = useState(-1);
+  useBackToClose(lightboxIndex >= 0, () => setLightboxIndex(-1));
   const [player, setPlayer] = useState<MediaAsset | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
