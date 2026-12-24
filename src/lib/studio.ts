@@ -1,31 +1,24 @@
 import { ensurePipeline } from './actions';
-import { CLIENT_ID, abortStaleRequests, api } from './api';
+import { CLIENT_ID, abortStaleRequests } from './api';
 import { authHeaders, useAuth } from './auth';
 import { API_BASE } from './config';
 import {
-  applyRemoteChange,
-  currentWriteSeq,
-  db,
-  discardPending,
-  flush,
-  forgetWritesUpTo,
-  hasUnsavedChanges,
-  idsWrittenSince,
-  onChangesSaved,
-  remoteName,
-  restoreUnsavedChanges,
-  isSaveFailing,
+  closeStudio,
+  hasPendingChanges,
+  hasUnsavedFiles,
+  isSyncRunning,
+  openStudio,
   resumeUploads,
-  sendStuckChanges,
+  saveLocalCopyNow,
   setLive,
-  trackFetch,
-  unsavedIds,
+  syncNow,
   useSyncStatus,
-  type Row,
 } from './db';
 import { migrateLegacyData } from './legacy';
 
-/** How often an open studio fetches what changed elsewhere (a backstop for live updates). */
+export { syncNow };
+
+/** How often an open studio syncs, like Swad (live updates make changes from other devices instant in between). */
 const REFRESH_EVERY_MS = 60_000;
 /** How often changes that couldn't be saved are tried again. */
 const RETRY_EVERY_MS = 20_000;
@@ -35,60 +28,25 @@ const LIVE_SILENT_MS = 35_000;
 let loaded = false;
 let loading: Promise<void> | null = null;
 
-type DataResponse = Record<string, unknown> & {
-  _meta?: { serverTime: number; full: boolean };
-  changes?: Record<string, Row[]>;
-  deleted?: Record<string, string[]>;
-};
-type CollectionResponse = { rows: Row[]; _meta?: { serverTime?: number; collection?: string } };
-
-/** Server time of the data in memory: the next fetch asks only for what changed after it. */
-let lastServerTime: number | null = null;
-
 /**
- * Brings the data in memory up to date with MongoDB: just the changes since the last fetch, or everything the
- * first time. Changes made on this device after `since` stay as they are on screen.
+ * Opens the signed-in account's studio. Like Swad, the copy kept on this device shows straight away and syncs in
+ * the background; only the first time on a device (no copy yet) does it wait for the server.
  */
-async function pullAll(since = currentWriteSeq()) {
-  const data = lastServerTime
-    ? await api<DataResponse>('GET', `/data?since=${lastServerTime}`)
-    : null;
-  const meta = data?._meta;
-  let fullRows: Record<string, Row[]> | null = null;
-  const fullFetch = !lastServerTime;
-  if (fullFetch) {
-    const responses = await Promise.all(
-      db.tables.map(async (table) => {
-        const name = remoteName(table.name);
-        const payload = await api<Row[] | CollectionResponse>('GET', `/${name}?withMeta=1`);
-        if (Array.isArray(payload)) return [name, payload, null] as const;
-        return [name, payload.rows, payload._meta?.serverTime ?? null] as const;
-      }),
-    );
-    fullRows = Object.fromEntries(responses.map(([name, rows]) => [name, rows]));
-    const knownTimes = responses.map(([, , t]) => t).filter((t): t is number => Number.isFinite(t));
-    if (knownTimes.length) lastServerTime = Math.max(...knownTimes);
-  }
-  for (const table of db.tables) {
-    const name = remoteName(table.name);
-    const keep = new Set([...unsavedIds(table.name), ...idsWrittenSince(table.name, since)]);
-    if (fullFetch) table.load((fullRows?.[name] as Row[] | undefined) ?? [], [...keep]);
-    else if (!meta || meta.full) table.load((data?.[name] as Row[] | undefined) ?? [], [...keep]);
-    else table.applyRemote(data.changes?.[name] ?? [], data.deleted?.[name] ?? [], keep);
-  }
-  if (meta?.serverTime) lastServerTime = meta.serverTime;
-  else if (!lastServerTime) lastServerTime = null; // a server without `_meta` always sends everything
-  forgetWritesUpTo(since);
-}
-
-/** Loads the signed-in account's studio from MongoDB into memory. Nothing is kept on the device. */
 export function loadStudio(): Promise<void> {
   if (!loading) {
     loading = (async () => {
-      await migrateLegacyData();
-      await trackFetch(() => pullAll(), true);
-      // Changes the phone closed the app on before they reached the server go out now.
-      restoreUnsavedChanges();
+      const hasCopy = await openStudio(useAuth.getState().user?.id ?? null);
+      if (hasCopy) {
+        void migrateLegacyData()
+          .catch(() => undefined)
+          .then(() => syncNow({ full: true }));
+      } else {
+        await migrateLegacyData();
+        let ok = await syncNow({ full: true });
+        // Cancelled because the app came back on screen (no error): a fresh attempt follows, so wait for it.
+        if (!ok && !useSyncStatus.getState().error) ok = await syncNow({ full: true });
+        if (!ok) throw new Error(useSyncStatus.getState().error ?? "Can't reach the server. Check your connection.");
+      }
       await ensurePipeline();
       loaded = true;
       startLive();
@@ -99,64 +57,10 @@ export function loadStudio(): Promise<void> {
   return loading;
 }
 
-let running: Promise<boolean> | null = null;
-let fetchStarted = false;
-let queued: Promise<boolean> | null = null;
-let queuedQuiet = true;
-let queuedFresh = false;
-
-async function runSync(quiet: boolean): Promise<boolean> {
-  fetchStarted = false;
-  // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
-  const since = currentWriteSeq();
-  try {
-    // A save cancelled on coming back to the app is resent at once (see db.flush): wait for that attempt too.
-    let saved = await flush();
-    if (!saved && !isSaveFailing()) saved = await flush();
-    if (!saved) return false;
-    // Always fetch: it's only the changes since the last fetch (tiny), and it catches anything a live update
-    // missed or delivered late.
-    fetchStarted = true;
-    await trackFetch(() => pullAll(since), quiet);
-    return true;
-  } catch {
-    return false; // offline or the server is asleep: keep what's on screen (the sync button says so)
-  } finally {
-    running = null;
-    fetchStarted = false;
-  }
-}
-
-/**
- * Saves this device's changes, then fetches the latest data (so edits from other devices show up).
- * Resolves true when everything is in sync. `quiet` runs (the automatic ones) don't show "Syncing...".
- * `fresh` guarantees a run that starts from now (coming back to the app, when a running one may be stuck).
- */
-export function syncNow(quiet = false, fresh = false): Promise<boolean> {
-  if (!loaded || !useAuth.getState().token) return Promise.resolve(false);
-  if (!running) return (running = runSync(quiet));
-  // The running sync hasn't fetched yet, so what it fetches will already include this request's changes.
-  if (!fetchStarted && !fresh) return running;
-  // It's mid-fetch: run once more afterwards, so the result is never older than this request.
-  queuedQuiet = queued ? queuedQuiet && quiet : quiet;
-  queuedFresh = queued ? queuedFresh || fresh : fresh;
-  if (!queued) {
-    queued = running.then(() => {
-      queued = null;
-      return syncNow(queuedQuiet, queuedFresh);
-    });
-  }
-  return queued;
-}
-
-// A local save is already confirmed by db.flush(); live events (or periodic checks) keep the rest up to date.
-onChangesSaved(() => undefined);
-
 // ───────────────────────── Live updates from the account's other devices ─────────────────────────
-type LiveEvent =
-  | { type: 'hello' }
-  | { type: 'refresh'; from?: string | null }
-  | { type: 'change'; collection: string; put?: Row[]; delete?: string[]; from?: string | null };
+// They don't carry data into the app any more: a message just means "something changed", and the same sync
+// as everywhere else fetches it. One way in for every change keeps all devices consistent.
+type LiveEvent = { type?: string; from?: string | null };
 
 let liveCtrl: AbortController | null = null;
 let liveRetry: number | undefined;
@@ -164,17 +68,15 @@ let liveFailures = 0;
 let lastLiveActivity = 0;
 
 function onLiveEvent(event: LiveEvent) {
-  if ('from' in event && event.from && event.from === CLIENT_ID) return; // this device's own change
+  if (event.from && event.from === CLIENT_ID) return; // this device's own change
   if (event.type === 'hello') {
     liveFailures = 0;
     setLive(true);
-    // Catch up on anything saved elsewhere while this device wasn't listening.
+    // Just connected: catch up on anything saved elsewhere meanwhile (unless a sync has only just done that).
     const { checkedAt } = useSyncStatus.getState();
-    if (!running && (!checkedAt || Date.now() - checkedAt > 5_000)) void syncNow(true, true);
-    return;
+    if (checkedAt && Date.now() - checkedAt < 5_000) return;
   }
-  if (event.type === 'change' && applyRemoteChange(event.collection, event.put ?? [], event.delete ?? [])) return;
-  void syncNow(true); // "refresh" (a big change) or something this version doesn't know: fetch everything
+  void syncNow({ quiet: true });
 }
 
 /** Reads the server's event stream (GET /api/events) until it ends. */
@@ -208,7 +110,7 @@ async function listen(signal: AbortSignal) {
       try {
         onLiveEvent(JSON.parse(data) as LiveEvent);
       } catch (err) {
-        console.error('Could not apply a live update', err);
+        console.error('Could not read a live update', err);
       }
     }
   }
@@ -256,22 +158,20 @@ function reviveLive(now = false) {
 
 /**
  * The app is back on screen (or back online): cancel requests the phone left hanging, reconnect live updates and
- * fetch whatever changed while it was away.
+ * sync (sends what's waiting, fetches what changed while it was away).
  */
 function onResume() {
   abortStaleRequests();
   reviveLive(true);
   resumeUploads();
-  void syncNow(true, true);
+  void syncNow({ quiet: true });
 }
 
-/** Clears the studio from memory (signing out). */
+/** Clears the studio from memory and from this device (signing out). */
 export function resetStudio() {
   stopLive();
   loaded = false;
-  lastServerTime = null;
-  discardPending();
-  for (const table of db.tables) table.reset();
+  closeStudio();
 }
 
 useAuth.subscribe((state, prev) => {
@@ -279,25 +179,31 @@ useAuth.subscribe((state, prev) => {
 });
 
 if (typeof window !== 'undefined') {
-  // Keep an open studio current, and keep trying to save changes the server didn't get.
-  // Backstop for live updates: fetch what changed once a minute while the app is on screen.
+  // Like Swad: sync once a minute while the app is on screen.
   window.setInterval(() => {
-    if (document.visibilityState === 'visible') void syncNow(true);
+    if (document.visibilityState === 'visible') void syncNow({ quiet: true });
   }, REFRESH_EVERY_MS);
+  // Keep trying to send changes the server didn't get, and replace a live connection that went silent.
   window.setInterval(() => {
-    if (useSyncStatus.getState().phase === 'unsaved') void flush();
-    else sendStuckChanges();
+    if (hasPendingChanges() && !isSyncRunning()) void syncNow({ quiet: true });
     if (document.visibilityState === 'visible') reviveLive();
   }, RETRY_EVERY_MS);
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') onResume();
-    // Going to the background: send everything in one go, after open text fields have handed over their typing.
-    else queueMicrotask(() => void flush());
+    // Going to the background: once open text fields have handed over their typing, send what's waiting and
+    // update this device's copy.
+    else {
+      window.setTimeout(() => {
+        if (hasPendingChanges()) void syncNow({ quiet: true });
+        saveLocalCopyNow();
+      }, 0);
+    }
   });
   window.addEventListener('online', onResume);
   window.addEventListener('beforeunload', (event) => {
-    if (!hasUnsavedChanges()) return;
+    // Changes are safe on this device; only files still uploading would be lost.
+    if (!hasUnsavedFiles()) return;
     event.preventDefault();
     event.returnValue = '';
   });

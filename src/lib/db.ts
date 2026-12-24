@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { ApiError, api, deleteFile, uploadFile } from './api';
 import { useAuth } from './auth';
 import { uploadProblem } from './config';
+import { deleteLocalCopy, readLocalCopy, writeLocalCopy } from './localCopy';
 import type {
   AppSettings,
   AudioTrack,
@@ -18,19 +19,24 @@ import type {
 import { nowISO } from './utils';
 
 /**
- * The studio's database is MongoDB. While you're signed in, your data is held in memory only
- * (nothing is written to the device): reads come from memory and every write is sent to the server
- * straight away. studio.ts loads the data after sign-in and refreshes it when the app is reopened.
+ * The studio's data, synced the same way as Swad by Sagarika:
+ * - Every change is kept on this device first: in memory, in a copy of the studio (IndexedDB, see localCopy.ts) and,
+ *   until the server confirms it, in a list of waiting changes (localStorage). So the app opens straight away,
+ *   works while offline or while the server wakes up, and never loses an edit.
+ * - One sync at a time sends the waiting changes to the server, then fetches the latest data from MongoDB.
+ *   MongoDB is the source of truth: its data replaces what's here, except rows with a change still waiting to go
+ *   out (made while that sync ran), which stay as they are and go out next.
+ * studio.ts decides when to sync: opening the app, every change, every minute, coming back to the app or back
+ * online, live updates from the account's other devices, and the sync button.
  */
 
 export type Row = { id: string };
-/** One unsaved change; `at` is when it was made (ms). */
+/** One change waiting for the server; `at` is when it was made (ms). */
 type Op = { table: string; id: string; row?: Row; at?: number };
 
 // The videos table keeps its original name in the app; on the server it's the `videos` collection.
 const REMOTE_NAMES: Record<string, string> = { contents: 'videos' };
 export const remoteName = (table: string) => REMOTE_NAMES[table] ?? table;
-const localName = (collection: string) => Object.keys(REMOTE_NAMES).find((t) => REMOTE_NAMES[t] === collection) ?? collection;
 
 // Uploaded files go to Cloudinary (via the API's `files` routes); the row keeps the file's URL. The picked
 // file stays on the row in memory, so it shows straight away while it uploads.
@@ -41,11 +47,19 @@ const FILES: Record<string, { file: string; url: string }> = {
 const BATCH_SIZE = 500;
 const UPLOAD_CONCURRENCY = 3;
 
+/** True once the account's studio is open (its copy loaded): syncing and saving the copy are allowed. */
+let ready = false;
+/** The account whose studio is in memory (its copy on this device is kept up to date). */
+let owner: string | null = null;
+/** Goes up on signing out, so work that was still under way for the previous account is dropped. */
+let generation = 0;
+
 // ───────────────────────── Change notifications ─────────────────────────
 const listeners = new Set<() => void>();
 let notifyQueued = false;
 
 function notify() {
+  scheduleLocalSave();
   if (notifyQueued) return;
   notifyQueued = true;
   queueMicrotask(() => {
@@ -62,7 +76,7 @@ export function subscribe(listener: () => void): () => void {
   };
 }
 
-// ───────────────────────── Saving to the server ─────────────────────────
+// ───────────────────────── Waiting changes and files ─────────────────────────
 type FileJob = { table: string; id: string; blob: Blob };
 const pending = new Map<string, Op>();
 const pendingFiles = new Map<string, FileJob>();
@@ -70,8 +84,7 @@ const failedFiles = new Map<string, string>();
 /** Files uploading right now, and when files whose upload failed may be tried again (see startUploads). */
 const activeUploads = new Set<string>();
 const retryUploadAt = new Map<string, number>();
-let flushing: Promise<boolean> | null = null;
-let flushQueued = false;
+/** True after sending changes failed, until a send succeeds ("Not saved"). */
 let failing = false;
 
 // ───────────────────────── Sync status (the Synced / Syncing button) ─────────────────────────
@@ -107,69 +120,22 @@ export const setLive = (live: boolean) => {
   if (useSyncStatus.getState().live !== live) useSyncStatus.setState({ live });
 };
 
+/** Syncs running that should show "Syncing…" (the automatic ones don't, unless there are changes to send). */
 let syncJobs = 0;
 let syncError: string | null = null;
 
 function updateSyncStatus() {
   // Only changes count here; files have their own queue (pendingUploads / activeUploads below).
   const waiting = pending.size > 0;
-  // Changes on their way to the server show as "Syncing…" until it answers; "Not saved" only after a save failed.
+  // Changes on their way to the server show as "Syncing…" until it answers; "Not saved" only after a send failed.
   const phase: SyncPhase =
     syncJobs > 0 || (waiting && !failing) ? 'syncing' : waiting ? 'unsaved' : syncError ? 'offline' : 'synced';
   useSyncStatus.setState({ phase, error: syncError, pendingUploads: pendingFiles.size, activeUploads: activeUploads.size });
 }
 
-/** Runs a fetch from the server and records the outcome. `quiet` fetches (background refreshes) don't show "Syncing…". */
-export async function trackFetch<T>(job: () => Promise<T>, quiet = false): Promise<T> {
-  if (!quiet) syncJobs += 1;
-  updateSyncStatus();
-  try {
-    const result = await job();
-    syncError = null;
-    useSyncStatus.setState({ checkedAt: Date.now() });
-    return result;
-  } catch (err) {
-    // Cancelled because the app came back on screen: a fresh fetch follows, so it isn't an error.
-    if (!(err as ApiError).cancelled) syncError = (err as Error).message;
-    throw err;
-  } finally {
-    if (!quiet) syncJobs -= 1;
-    updateSyncStatus();
-  }
-}
-
-// Every local write gets a number, so a refresh that was already on its way can't put an older copy back on screen.
-let writeSeq = 0;
-const writtenAt = new Map<string, number>();
-
-export const currentWriteSeq = () => writeSeq;
-
-/** Ids in `table` written on this device after `seq`. */
-export function idsWrittenSince(table: string, seq: number): string[] {
-  const prefix = `${table}/`;
-  const ids: string[] = [];
-  for (const [key, at] of writtenAt) if (at > seq && key.startsWith(prefix)) ids.push(key.slice(prefix.length));
-  return ids;
-}
-
-/** Drops the numbers of writes up to `seq` (a refresh that started after them already has the server's copy). */
-export function forgetWritesUpTo(seq: number) {
-  for (const [key, at] of writtenAt) if (at <= seq) writtenAt.delete(key);
-}
-
-const savedListeners = new Set<() => void>();
-
-/** Calls `listener` each time changes made on this device reach the server; returns the unsubscribe function. */
-export function onChangesSaved(listener: () => void): () => void {
-  savedListeners.add(listener);
-  return () => {
-    savedListeners.delete(listener);
-  };
-}
-
-// ───────────────────────── Unsaved changes survive the app closing ─────────────────────────
-// Phones freeze or close a backgrounded app without warning. Until the server confirms a change, it's also kept
-// in localStorage (only the waiting changes, never the whole studio) and sent again the next time the app opens.
+// ───────────────────────── Waiting changes survive the app closing ─────────────────────────
+// Phones freeze or close a backgrounded app without warning. Until the server confirms a change, it's kept in
+// localStorage too (only the waiting changes, never the whole studio) and put back the next time the app opens.
 const UNSAVED_KEY = 'ff-unsaved';
 /** Older waiting changes are dropped rather than replayed over a week of edits made elsewhere. */
 const UNSAVED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -197,13 +163,10 @@ function backUpPending() {
   });
 }
 
-/**
- * Re-applies changes that were still waiting to be saved when the app last closed (call after loading the
- * server's data). A row changed elsewhere since then (newer `updatedAt` on the server) keeps the server's copy.
- */
-export function restoreUnsavedChanges(): number {
+/** Puts back the changes that hadn't reached the server when the app last closed: on screen, and waiting to go out. */
+function restoreUnsavedChanges() {
   const key = unsavedKey();
-  if (!key) return 0;
+  if (!key) return;
   let ops: Op[] = [];
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(key) || '[]');
@@ -211,29 +174,24 @@ export function restoreUnsavedChanges(): number {
   } catch {
     /* unreadable: nothing to restore */
   }
-  let restored = 0;
   for (const op of ops) {
-    const table = tableByName(op.table);
+    const table = tableByName(op?.table);
     if (!table || typeof op.id !== 'string' || !op.at || Date.now() - op.at > UNSAVED_MAX_AGE_MS) continue;
-    const onServer = table.peek(op.id) as unknown as { updatedAt?: unknown } | undefined;
-    const serverTime = typeof onServer?.updatedAt === 'string' ? Date.parse(onServer.updatedAt) : NaN;
-    if (serverTime > op.at) continue;
-    if (op.row) void table.put(op.row);
-    else void table.delete(op.id);
-    restored += 1;
+    const opKey = `${op.table}/${op.id}`;
+    if (pending.has(opKey)) continue; // already waiting (a second attempt at opening)
+    pending.set(opKey, op);
+    // Straight into the table: the change is already in the waiting list, so it isn't queued again.
+    table.applyRemote(op.row ? [op.row] : [], op.row ? [] : [op.id], new Set());
   }
-  if (!restored) localStorage.removeItem(key);
-  else toast.success(`Saved ${restored} change${restored === 1 ? '' : 's'} from your last visit ✅`);
-  return restored;
+  backUpPending();
+  updateSyncStatus();
 }
 
 function queueOp(op: Op) {
-  const key = `${op.table}/${op.id}`;
-  pending.set(key, { ...op, at: Date.now() });
-  writtenAt.set(key, ++writeSeq);
+  pending.set(`${op.table}/${op.id}`, { ...op, at: Date.now() });
   backUpPending();
   updateSyncStatus();
-  scheduleFlush();
+  requestSyncSoon();
 }
 
 function queueFile(table: string, id: string, blob: Blob) {
@@ -246,16 +204,20 @@ function queueFile(table: string, id: string, blob: Blob) {
   failedFiles.delete(`${table}/${id}`);
   retryUploadAt.delete(id);
   updateSyncStatus();
-  scheduleFlush();
+  // A file goes up once its row is on the server (startUploads waits for that).
+  queueMicrotask(startUploads);
 }
 
 // Changes made in the same moment (a bulk add, several fields) go to the server together.
-function scheduleFlush() {
-  if (flushQueued) return;
-  flushQueued = true;
+let syncSoonQueued = false;
+
+function requestSyncSoon() {
+  if (syncSoonQueued) return;
+  syncSoonQueued = true;
   queueMicrotask(() => {
-    flushQueued = false;
-    void flush();
+    syncSoonQueued = false;
+    // A sync that's running sends them as soon as it finishes (see start).
+    if (!running) void syncNow({ quiet: true });
   });
 }
 
@@ -282,7 +244,8 @@ async function sendChanges(changes: Changes) {
   }
 }
 
-async function sendPending() {
+/** Sends every waiting change. A change edited again while it was on its way stays waiting (the newer one goes next). */
+async function push() {
   const ops = [...pending.values()];
   for (let i = 0; i < ops.length; i += BATCH_SIZE) {
     const batch = ops.slice(i, i + BATCH_SIZE);
@@ -368,65 +331,6 @@ async function sendFile(id: string, job: FileJob) {
   toast.success(`${name} uploaded`, { id: toastId });
 }
 
-/** Sends every unsaved change to the server. Resolves true once everything is saved. */
-export function flush(): Promise<boolean> {
-  if (!flushing) {
-    flushing = (async () => {
-      syncJobs += 1;
-      updateSyncStatus();
-      let sent = false;
-      try {
-        while (pending.size) {
-          await sendPending();
-          sent = true;
-        }
-        if (failing) toast.success('All changes saved ✅');
-        failing = false;
-        syncError = null;
-        useSyncStatus.setState({ savedAt: Date.now() });
-        // Rows are on the server now, so their files can go up (in the background).
-        if (pendingFiles.size) queueMicrotask(startUploads);
-        // Runs once this save has fully finished (after `finally`), so listeners can start the next step.
-        if (sent) queueMicrotask(() => savedListeners.forEach((listener) => listener()));
-        return true;
-      } catch (err) {
-        // Cancelled because the app came back on screen (the phone had left the request hanging): send the
-        // changes again straight away, once this attempt has finished. Not an error, so nothing is shown.
-        if ((err as ApiError).cancelled) {
-          queueMicrotask(() => void flush());
-          return false;
-        }
-        if (!failing) {
-          toast.error("Couldn't save your changes", {
-            description: `${(err as Error).message} They'll be saved once the server is reachable.`,
-            action: { label: 'Retry', onClick: () => void flush() },
-          });
-        }
-        failing = true;
-        syncError = (err as Error).message;
-        return false;
-      } finally {
-        flushing = null;
-        syncJobs -= 1;
-        updateSyncStatus();
-      }
-    })();
-  }
-  return flushing;
-}
-
-export const hasUnsavedChanges = () => pending.size > 0 || pendingFiles.size > 0 || flushing !== null;
-/**
- * Safety net: changes waiting with no save running get sent now. Whatever left them behind, the sync button can't
- * stay on "Syncing…" with nothing actually happening.
- */
-export function sendStuckChanges() {
-  if (pending.size && !flushing) void flush();
-}
-
-/** Whether a save failed and its changes are waiting for a retry ("Not saved"). */
-export const isSaveFailing = () => failing;
-
 /** Retries paused uploads right away (the app came back on screen, or back online). */
 export function resumeUploads() {
   retryUploadAt.clear();
@@ -450,23 +354,209 @@ export const retryFileUpload = (table: string, id: string) => {
   return true;
 };
 
+// ───────────────────────── Sync (the same way as Swad by Sagarika) ─────────────────────────
+type DataResponse = Record<string, unknown> & {
+  _meta?: { serverTime: number; full: boolean };
+  changes?: Record<string, Row[]>;
+  deleted?: Record<string, string[]>;
+};
+
+/** Server time of the last fetch: the next one can ask for just what changed after it. */
+let lastServerTime: number | null = null;
+let running: Promise<boolean> | null = null;
+let again: Promise<boolean> | null = null;
+let againQuiet = true;
+let againFull = false;
+/** toast.success calls waiting for the current changes to reach the server. */
+const saveWaiters: ((saved: boolean) => void)[] = [];
+
+function settleWaiters(saved: boolean) {
+  for (const resolve of saveWaiters.splice(0)) resolve(saved);
+}
+
+/** Fetches from MongoDB (everything, or what changed since the last fetch) and lets it win over what's here. */
+async function pull(full: boolean, gen: number) {
+  const since = full ? null : lastServerTime;
+  const data = await api<DataResponse>('GET', since ? `/data?since=${since}` : '/data');
+  if (gen !== generation) return; // signed out meanwhile
+  const meta = data?._meta;
+  for (const table of db.tables) {
+    const name = remoteName(table.name);
+    // Rows with a change still waiting to go out stay as they are here (that change goes out next).
+    const keep = unsavedIds(table.name);
+    if (!meta || meta.full) table.load((data?.[name] as Row[] | undefined) ?? [], keep);
+    else table.applyRemote(data.changes?.[name] ?? [], data.deleted?.[name] ?? [], new Set(keep));
+  }
+  lastServerTime = meta?.serverTime ?? null;
+  useSyncStatus.setState({ checkedAt: Date.now() });
+}
+
+async function runSync(quiet: boolean, full: boolean): Promise<boolean> {
+  const gen = generation;
+  if (!quiet) syncJobs += 1;
+  updateSyncStatus();
+  try {
+    // 1 — Send this device's changes first, so the fetch below already includes them.
+    let sendError: ApiError | null = null;
+    if (pending.size) {
+      try {
+        await push();
+      } catch (err) {
+        sendError = err as ApiError;
+      }
+      // Signed out, or cancelled because the app came back on screen (a fresh sync follows): not an error.
+      if (gen !== generation || sendError?.cancelled) return false;
+      if (sendError) {
+        syncError = sendError.message;
+        if (!failing) {
+          toast.error("Couldn't save your changes", {
+            description: `${syncError} They're kept on this device and go out once the server is reachable.`,
+            action: { label: 'Retry', onClick: () => void syncNow() },
+          });
+        }
+        failing = true;
+        settleWaiters(false);
+        // The server can't be reached: no point fetching. (If it answered with an error, still fetch below, so one
+        // change the server refuses can't keep this device from getting everything else.)
+        if (sendError.status === undefined) return false;
+      } else {
+        if (failing) toast.success('All changes saved ✅');
+        failing = false;
+        useSyncStatus.setState({ savedAt: Date.now() });
+        if (!pending.size) settleWaiters(true);
+        // Rows are on the server now, so their files can go up (in the background).
+        if (pendingFiles.size) queueMicrotask(startUploads);
+      }
+    }
+    // 2 — Fetch the latest data. MongoDB wins, except rows with a change still waiting to go out.
+    await pull(full || lastServerTime === null, gen);
+    if (gen !== generation || sendError) return false;
+    syncError = null;
+    return true;
+  } catch (err) {
+    // The fetch failed. Signed out, or cancelled because the app came back on screen: not an error.
+    if (gen !== generation || (err as ApiError).cancelled) return false;
+    syncError = (err as Error).message;
+    return false;
+  } finally {
+    if (!quiet) syncJobs -= 1;
+    updateSyncStatus();
+  }
+}
+
+function start(quiet: boolean, full: boolean): Promise<boolean> {
+  const run: Promise<boolean> = runSync(quiet, full).finally(() => {
+    running = null;
+    // Changes made while that sync was finishing go out now (unless another sync is queued anyway, or sending
+    // just failed: the retry timer in studio.ts takes care of that).
+    if (pending.size && !failing && !again) void syncNow({ quiet: true });
+  });
+  running = run;
+  return run;
+}
+
+/**
+ * Syncs now: sends this device's waiting changes, then fetches the latest data (`full`: everything, like Swad;
+ * otherwise just what changed since the last fetch). Resolves true when everything is in sync.
+ * `quiet` syncs (the automatic ones) don't show "Syncing…" unless there are changes to send.
+ */
+export function syncNow({ quiet = false, full = false }: { quiet?: boolean; full?: boolean } = {}): Promise<boolean> {
+  if (!ready || !useAuth.getState().token) return Promise.resolve(false);
+  if (!running) return start(quiet, full);
+  // One is running and may already be past sending or fetching: run once more after it, so nothing is missed.
+  if (again) {
+    againQuiet = againQuiet && quiet;
+    againFull = againFull || full;
+    return again;
+  }
+  againQuiet = quiet;
+  againFull = full;
+  again = running.then(() => {
+    again = null;
+    return syncNow({ quiet: againQuiet, full: againFull });
+  });
+  return again;
+}
+
+export const isSyncRunning = () => running !== null;
+export const hasPendingChanges = () => pending.size > 0;
+/** Files still uploading: they're only in memory, so closing the app now would lose them. */
+export const hasUnsavedFiles = () => pendingFiles.size > 0;
+
 // Success messages ("Task added") wait until the server has confirmed the changes (see toast.ts). Uploads aren't
 // waited for: they show their own "Uploading…" → "uploaded" message.
-setSaveWaiter(() => (pending.size > 0 || flushing !== null ? flush() : null));
+setSaveWaiter(() => {
+  if (!pending.size) return null;
+  return new Promise<boolean>((resolve) => {
+    saveWaiters.push(resolve);
+    if (!running) void syncNow({ quiet: true });
+  });
+});
 
 /** Ids in `table` with changes that haven't reached the server yet. */
-export const unsavedIds = (table: string) => [...pending.values()].filter((o) => o.table === table).map((o) => o.id);
+const unsavedIds = (table: string) => [...pending.values()].filter((o) => o.table === table).map((o) => o.id);
 
-/** Forgets unsaved changes (signing out). */
-export function discardPending() {
+// ───────────────────────── The copy on this device ─────────────────────────
+let saveTimer: number | undefined;
+let localDirty = false;
+
+function scheduleLocalSave() {
+  if (!ready || !owner) return;
+  localDirty = true;
+  window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(saveLocalCopyNow, 400);
+}
+
+/** Writes the studio in memory to this device's copy (files still uploading are left out). */
+export function saveLocalCopyNow() {
+  window.clearTimeout(saveTimer);
+  if (!ready || !owner || !localDirty) return;
+  localDirty = false;
+  const tables = Object.fromEntries(db.tables.map((table) => [table.name, table.snapshot()]));
+  void writeLocalCopy(owner, { savedAt: Date.now(), tables });
+}
+
+/**
+ * Opens the signed-in account's studio: loads the copy kept on this device (if there is one) and puts back the
+ * changes that hadn't reached the server. Resolves true when there was a copy to show.
+ */
+export async function openStudio(userId: string | null): Promise<boolean> {
+  const gen = generation;
+  const copy = userId ? await readLocalCopy(userId) : null;
+  if (gen !== generation) return false;
+  owner = userId;
+  // A copy without settings is from before onboarding: wait for the server instead.
+  const saved = copy && Array.isArray(copy.tables?.settings) && copy.tables.settings.length > 0 ? copy.tables : null;
+  if (saved) for (const table of db.tables) table.load(Array.isArray(saved[table.name]) ? saved[table.name] : [], unsavedIds(table.name));
+  restoreUnsavedChanges();
+  ready = true;
+  return saved !== null;
+}
+
+/** Signing out: forgets the studio in memory and on this device (waiting changes stay for the next sign-in). */
+export function closeStudio() {
+  const userId = owner;
+  generation += 1;
+  ready = false;
+  owner = null;
+  lastServerTime = null;
+  window.clearTimeout(saveTimer);
+  localDirty = false;
+  discardPending();
+  for (const table of db.tables) table.reset();
+  if (userId) void deleteLocalCopy(userId);
+}
+
+/** Forgets waiting changes in memory (signing out; their copy in localStorage is sent after the next sign-in). */
+function discardPending() {
   pending.clear();
   pendingFiles.clear();
-  writtenAt.clear();
   failedFiles.clear();
   retryUploadAt.clear();
   window.clearTimeout(uploadTimer);
   failing = false;
   syncError = null;
+  settleWaiters(false);
   useSyncStatus.setState({ savedAt: null, checkedAt: null, pendingUploads: 0 });
   updateSyncStatus();
 }
@@ -547,7 +637,7 @@ export class Table<T extends Row> {
     return new Query(() => this.list().sort((a, b) => compare(a[field], b[field])));
   }
 
-  // Writes (saved to the server)
+  // Writes (kept on this device, then sent to the server by the next sync)
   async put(row: T): Promise<string> {
     this.write([row], []);
     return row.id;
@@ -604,9 +694,9 @@ export class Table<T extends Row> {
     if (puts.length || deletes.length) notify();
   }
 
-  // ── Used by studio.ts: changes that come from the server, so nothing is sent back ──
+  // ── Used by the sync and the copy on this device: nothing here is sent to the server ──
 
-  /** Replaces the table with the server's rows, keeping picked files still in memory and changes not saved yet. */
+  /** Replaces the table with `rows` (the server's), keeping picked files still in memory and the rows in `unsaved`. */
   load(rows: T[], unsaved: string[]) {
     const fileField = FILES[this.name]?.file;
     const next = new Map<string, T>();
@@ -630,7 +720,7 @@ export class Table<T extends Row> {
     if (changed) notify();
   }
 
-  /** Applies rows changed on another device (a live update), leaving alone the rows in `skip`. */
+  /** Applies rows changed elsewhere (what changed since the last fetch), leaving alone the rows in `skip`. */
   applyRemote(puts: T[], deletes: string[], skip: Set<string>) {
     const fileField = FILES[this.name]?.file;
     let changed = false;
@@ -650,6 +740,11 @@ export class Table<T extends Row> {
       if (!skip.has(id) && this.rows.delete(id)) changed = true;
     }
     if (changed) notify();
+  }
+
+  /** The rows as kept in this device's copy: without picked files that are only in memory while they upload. */
+  snapshot(): Row[] {
+    return this.list().map((row) => withoutFile(this.name, row));
   }
 
   /** The row in memory, right away. */
@@ -687,21 +782,7 @@ export const db = {
   },
 };
 
-const tableByName = (name: string) => db.tables.find((t) => t.name === name);
-
-/**
- * Applies a live update from another device: rows of a server `collection` that were saved there.
- * Only rows with an edit of this device still on its way to the server are left alone (that edit lands after it,
- * so it wins); everything else takes the update at once. Returns false for a collection this app doesn't know.
- */
-export function applyRemoteChange(collection: string, put: Row[], del: string[]): boolean {
-  const table = tableByName(localName(collection));
-  if (!table) return false;
-  const skip = new Set(unsavedIds(table.name));
-  table.applyRemote(Array.isArray(put) ? put : [], Array.isArray(del) ? del : [], skip);
-  useSyncStatus.setState({ checkedAt: Date.now() });
-  return true;
-}
+const tableByName = (name: string | undefined) => db.tables.find((t) => t.name === name);
 
 /** Shallow-merge a partial update into a row. */
 export async function patchRow<T extends Row>(table: Table<T>, id: string, changes: Partial<T>): Promise<void> {

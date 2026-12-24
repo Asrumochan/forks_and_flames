@@ -71,8 +71,8 @@ export default function SyncButton() {
   const details: Record<SyncPhase, string> = {
     synced: `${live ? 'Live: changes from your other devices appear instantly. ' : ''}All changes saved${savedAt ? ` (${ago(savedAt, now)})` : ''}. Last update ${ago(checkedAt, now)}. Tap to sync now.`,
     syncing: 'Saving your changes and getting the latest data…',
-    unsaved: `Some changes haven't reached the server yet${error ? ` (${error})` : ''}. Tap to try again.`,
-    offline: `Can't reach the server${error ? ` (${error})` : ''}, so this may not be the latest data. Tap to try again.`,
+    unsaved: `Some changes haven't reached the server yet${error ? ` (${error})` : ''}. They're safe on this device. Tap to try again.`,
+    offline: `Can't reach the server${error ? ` (${error})` : ''}, so this may not be the latest data. Your changes are safe on this device. Tap to try again.`,
   };
 
   const title = uploadsOnly
@@ -85,7 +85,8 @@ export default function SyncButton() {
     if (busy) return;
     resumeUploads();
     setBusy(true);
-    const ok = await syncNow();
+    // Like Swad's sync button: send what's waiting, then fetch everything again from MongoDB.
+    const ok = await syncNow({ full: true });
     setBusy(false);
     if (ok) toast.success("You're up to date ✅", { id: 'sync' });
     else {

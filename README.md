@@ -2,7 +2,7 @@
 
 A warm, mobile-first to-do app for **cooking video creators**. Each video gets its own checklist page: to-dos, inspiration reels, ingredients, recipe steps, title ideas, caption, audio choices, shot list, where to upload, script and notes, so you can track every video from idea to upload and reuse what worked next time.
 
-Everything you add is saved to **your account in MongoDB**, and uploaded photos, videos and audio go to **Cloudinary**. Nothing is stored on the device, so the studio is the same on your phone and your computer. The small Node server in `server/` handles sign-in, the data and uploads.
+Everything you add is saved to **your account in MongoDB**, and uploaded photos, videos and audio go to **Cloudinary**. Each device also keeps a copy and syncs it with MongoDB (the same way as Swad by Sagarika), so the studio opens straight away, works offline, and is the same on your phone and your computer. The small Node server in `server/` handles sign-in, the data and uploads.
 
 ---
 
@@ -186,8 +186,9 @@ External services: your MongoDB database and Cloudinary account (server), plus, 
 ├─ index.html, vite.config.ts, tailwind.config.js, tsconfig.json, render.yaml
 ├─ src/
 │  ├─ main.tsx, App.tsx, index.css
-│  ├─ lib/            db (in-memory tables that save every change to the API), studio (loading),
-│  │                  live (live queries), api, config, auth, legacy (one-time move of old on-device data),
+│  ├─ lib/            db (tables and the sync with MongoDB), localCopy (the copy on the device),
+│  │                  studio (opening, when to sync, live updates), live (live queries), api, config, auth,
+│  │                  legacy (one-time move of data from the oldest versions),
 │  │                  types, constants, actions, hooks, templates, seed (demo data), backup
 │  ├─ store/ui.ts     Zustand UI store
 │  ├─ components/
@@ -205,8 +206,10 @@ External services: your MongoDB database and Cloudinary account (server), plus, 
 
 ## 💾 Your data
 
-- Everything is saved in your account in MongoDB the moment you change it, and uploaded files go to Cloudinary. The device keeps nothing but your sign-in and your theme, so the app needs a connection.
-- If a save can't reach the server, the app tells you and saves it with your next change (or when you tap **Retry**). It warns you before you close the tab with changes still unsaved.
+- **How syncing works (like Swad by Sagarika):** every change is saved on the device first, then sent to MongoDB straight away. Each sync sends the device's waiting changes, then fetches the latest data. MongoDB is the source of truth: its data replaces the device's, except changes that haven't reached it yet. Those stay and go out next, so if two devices edit the same item, the last one to reach the server wins.
+- **When it syncs:** on opening the app, after every change, once a minute, when the app comes back on screen or back online, the moment another device saves something (live updates), and when you tap the sync button (which fetches everything again).
+- **The copy on the device** (IndexedDB) lets the studio open instantly and keep working offline or while the server wakes up. Signing out deletes it; the next sign-in on that device loads from the server again.
+- If a change can't reach the server, the button shows **Not saved**. The change stays on the device, even if the app is closed, and goes out once the server is reachable (or tap **Retry**). Files still uploading are only in memory, so the app warns you before you close the tab during an upload.
 - Data saved on a device by older versions of the studio moves to your account automatically the first time you sign in there.
 - **Settings → Export backup** downloads a copy of everything (optionally with the files). **Restore from file** puts a backup back.
 
@@ -215,13 +218,13 @@ External services: your MongoDB database and Cloudinary account (server), plus, 
 - **Studio on GitHub Pages (set up):** live at **https://asrumochan.github.io/forks_and_flames/**. Every push to `main` runs [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml), which installs, type-checks, builds with `--base=/<repo>/` and publishes `dist/` (with `index.html` copied to `404.html` so deep links such as `/forks_and_flames/tasks` still load). Follow each deploy in the repo's **Actions** tab. In a fork or renamed repo, set **Settings → Pages → Source** to **GitHub Actions** once.
   - The live studio talks to `https://cook-api-atci.onrender.com`. To use another server, set the `VITE_API_URL` environment variable for the build.
 - **Server on Render:** create a **Blueprint** from this repo. `render.yaml` sets up the `cook-api` service, generates `API_KEY` and `AUTH_SECRET`, uses the `forks_and_flames` database and allows requests from the GitHub Pages studio (`CORS_ORIGIN`). In the service's **Environment** tab, fill in `MONGODB_URI`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`. In MongoDB Atlas → **Network Access**, make sure the server is allowed to connect (for example `0.0.0.0/0`).
-  - The free plan sleeps after 15 minutes without requests, so the first open after a break can take up to a minute while it wakes up.
+  - The free plan sleeps after 15 minutes without requests. The studio still opens straight away from the device's copy; the sync just finishes once the server has woken up (up to a minute).
 - **Studio elsewhere:** `npm run build` → host `dist/` on Netlify, Vercel or Cloudflare Pages with an SPA rewrite (all routes → `/index.html`), and add that site's address to the server's `CORS_ORIGIN` (comma-separated).
 
 ## 🧯 Troubleshooting
 
-- **The studio keeps loading or says it can't reach the server:** the Render server is probably waking up; wait a minute and tap **Try again**. Locally, check that `npm run dev:all` shows the server running.
-- **"Couldn't save your changes":** the server was unreachable. Your changes stay in the open tab; tap **Retry** (or make another change) once it's back.
+- **The studio keeps loading or says it can't reach the server:** this only happens the first time on a device (there's no copy yet). The Render server is probably waking up; wait a minute and tap **Try again**. Locally, check that `npm run dev:all` shows the server running.
+- **"Couldn't save your changes":** the server was unreachable. Your changes are kept on the device and go out automatically once it's back (or tap **Retry**).
 - **"File uploads aren't set up on the server yet":** add the three `CLOUDINARY_*` variables to `server/.env` or Render's **Environment** tab and restart the server.
 - **Server exits with "Could not connect to MongoDB":** check `MONGODB_URI`, that Atlas **Network Access** allows the server's IP address, and that the database user can read and write the `forks_and_flames` database.
 - **Map tiles or place search not loading:** your network may block OpenStreetMap/CARTO. Pins still save, and the map comes back on another network.

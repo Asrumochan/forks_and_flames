@@ -95,7 +95,8 @@ function AuthGate() {
     };
   }, [!!token]);
 
-  // Everything lives in MongoDB: load it after signing in (and again on "Try again").
+  // Opens the studio after signing in (and again on "Try again"): straight away from the copy on this device,
+  // or from MongoDB the first time on a device.
   useEffect(() => {
     if (!token) return;
     let alive = true;
