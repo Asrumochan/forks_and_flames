@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { animate, motion, type Variants } from 'framer-motion';
 import { clamp, cn } from '../../lib/utils';
 
@@ -19,6 +19,45 @@ export const pop: Variants = {
 };
 
 // ───────────────────────── Animated number ─────────────────────────
+/**
+ * One line of text that scrolls by itself (a marquee) when it's too long to fit, and sits still otherwise.
+ * Measures the real width, so it adapts to any screen size.
+ */
+export function FlowingText({ text, className }: { text: string; className?: string }) {
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const measure = measureRef.current;
+    if (!box || !measure) return;
+    const check = () => setOverflows(measure.offsetWidth > box.clientWidth + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(box);
+    void document.fonts?.ready.then(check); // widths change once the web fonts arrive
+    return () => observer.disconnect();
+  }, [text]);
+
+  return (
+    <span ref={boxRef} className={cn('relative block min-w-0 overflow-hidden whitespace-nowrap', overflows && 'title-marquee-wrap', className)}>
+      <span ref={measureRef} aria-hidden className="invisible absolute left-0 top-0 whitespace-nowrap">
+        {text}
+      </span>
+      {overflows ? (
+        // Speed stays readable for any length: roughly 3.5 characters a second.
+        <span className="title-marquee" style={{ animationDuration: `${Math.max(8, text.length * 0.28)}s` }}>
+          <span>{text}</span>
+          <span aria-hidden>{text}</span>
+        </span>
+      ) : (
+        <span className="block truncate">{text}</span>
+      )}
+    </span>
+  );
+}
+
 export function AnimatedNumber({
   value,
   format = (n) => Math.round(n).toLocaleString('en-US'),

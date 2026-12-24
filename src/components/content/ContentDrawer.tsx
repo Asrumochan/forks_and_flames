@@ -11,7 +11,7 @@ import { actorAlias, cn, timeAgo } from '../../lib/utils';
 import { useUI } from '../../store/ui';
 import { AvatarPicker, PriorityBadge, StagePill } from '../ui/domain';
 import { DraftInput } from '../ui/DraftField';
-import { ProgressBar } from '../ui/motion';
+import { FlowingText, ProgressBar } from '../ui/motion';
 import { Drawer, Menu, MenuItem, MenuSeparator, Modal } from '../ui/overlays';
 import { Button } from '../ui/primitives';
 import {
@@ -108,6 +108,7 @@ function ContentDetail({ item, onClose }: { item: ContentItem; onClose: () => vo
   const tasks = useLiveQuery(() => db.tasks.where('contentId').equals(item.id).toArray(), [item.id], [] as Task[]);
   const progress = videoProgress(item, tasks);
   const [pickingAvatar, setPickingAvatar] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
   const avatarName = VIDEO_AVATARS.find((a) => a.emoji === item.emoji)?.label;
 
   const duplicate = async () => {
@@ -158,13 +159,28 @@ function ContentDetail({ item, onClose }: { item: ContentItem; onClose: () => vo
               <StagePill stage={item.stage} className="bg-white/70 dark:bg-white/10" />
               <PriorityBadge priority={item.priority} className="bg-white/70 dark:bg-white/10" />
             </div>
-            <DraftInput
-              bare
-              value={item.title}
-              onCommit={(title) => void save({ title: title.trim() || 'Untitled video' })}
-              aria-label="Title"
-              className="w-full bg-transparent font-display text-2xl font-semibold leading-tight tracking-tight text-stone-900 outline-none placeholder:text-stone-500 dark:text-white sm:text-[28px]"
-            />
+            {editingTitle ? (
+              <DraftInput
+                bare
+                autoFocus
+                value={item.title}
+                onCommit={(title) => void save({ title: title.trim() || 'Untitled video' })}
+                onBlur={() => setEditingTitle(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+                }}
+                aria-label="Title"
+                className="w-full bg-transparent font-display text-2xl font-semibold leading-tight tracking-tight text-stone-900 outline-none placeholder:text-stone-500 dark:text-white sm:text-[28px]"
+              />
+            ) : (
+              // A title too long for one line scrolls by itself; tap it to edit.
+              <button type="button" onClick={() => setEditingTitle(true)} title="Tap to edit the title" className="block w-full min-w-0 text-left">
+                <FlowingText
+                  text={item.title}
+                  className="font-display text-2xl font-semibold leading-tight tracking-tight text-stone-900 dark:text-white sm:text-[28px]"
+                />
+              </button>
+            )}
             <p className="mt-1 text-xs text-stone-700/80 dark:text-stone-300/80">
               Updated {timeAgo(item.updatedAt)}
               {item.updatedBy ? ` by ${actorAlias(item.updatedBy)}` : ''}

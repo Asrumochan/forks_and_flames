@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronRight, Plus } from 'lucide-react';
 import { ContentThumb, DateChip, StagePill } from '../components/ui/domain';
-import { AnimatedCheck, EmptyState, ProgressBar, Segmented } from '../components/ui/motion';
+import { AnimatedCheck, EmptyState, FlowingText, ProgressBar, Segmented } from '../components/ui/motion';
 import { Button, Card } from '../components/ui/primitives';
 import { toggleTask, videoProgress } from '../lib/actions';
 import { useContents, useSettings, useStages, useTasks } from '../lib/hooks';
@@ -28,7 +28,6 @@ function VideoRow({ item, tasks, order }: { item: ContentItem; tasks: Task[]; or
   const uploaded = item.stage === 'published';
   const next = tasks.filter((t) => !t.done).sort((a, b) => a.order - b.order)[0];
   const date = nextDate(item, order);
-  const longTitle = item.title.length > 32;
 
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
@@ -38,16 +37,7 @@ function VideoRow({ item, tasks, order }: { item: ContentItem; tasks: Task[]; or
         <button type="button" onClick={() => openContent(item.id)} className="relative z-10 flex min-w-0 flex-1 items-center gap-3 text-left">
           <ContentThumb emoji={item.emoji} category={item.category} />
           <div className="min-w-0 flex-1">
-            {longTitle ? (
-              <div className="title-marquee-wrap">
-                <div className={cn('title-marquee font-semibold', uploaded && 'text-stone-500 dark:text-stone-400')}>
-                  <span>{item.title}</span>
-                  <span aria-hidden>{item.title}</span>
-                </div>
-              </div>
-            ) : (
-              <p className={cn('truncate font-semibold', uploaded && 'text-stone-500 dark:text-stone-400')}>{item.title}</p>
-            )}
+            <FlowingText text={item.title} className={cn('font-semibold', uploaded && 'text-stone-500 dark:text-stone-400')} />
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <StagePill stage={item.stage} />
               {!uploaded && <DateChip date={date.date} prefix={date.label} />}

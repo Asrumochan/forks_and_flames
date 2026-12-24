@@ -69,7 +69,7 @@ type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChang
   bare?: boolean;
 };
 
-export function DraftInput({ value, onCommit, className, bare, ...props }: InputProps) {
+export function DraftInput({ value, onCommit, className, bare, onFocus, onBlur, ...props }: InputProps) {
   const d = useDraft(value, onCommit);
   return (
     <input
@@ -77,8 +77,14 @@ export function DraftInput({ value, onCommit, className, bare, ...props }: Input
       className={cn(!bare && 'input-base', className)}
       value={d.value}
       onChange={(e) => d.onChange(e.target.value)}
-      onFocus={d.onFocus}
-      onBlur={d.onBlur}
+      onFocus={(e) => {
+        d.onFocus();
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        d.onBlur();
+        onBlur?.(e);
+      }}
     />
   );
 }
