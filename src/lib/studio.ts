@@ -25,10 +25,8 @@ import {
 } from './db';
 import { migrateLegacyData } from './legacy';
 
-/** How often an open studio checks for changes made on other devices when the live connection is down. */
+/** How often an open studio fetches what changed elsewhere (a backstop for live updates). */
 const REFRESH_EVERY_MS = 60_000;
-/** With the live connection up, changes arrive on their own; a full check this often is just a safety net. */
-const SAFETY_CHECK_MS = 5 * 60_000;
 /** How often changes that couldn't be saved are tried again. */
 const RETRY_EVERY_MS = 20_000;
 /** The server sends a heartbeat every 25 s; a live connection silent for longer than this is dead. */
@@ -107,7 +105,7 @@ let queued: Promise<boolean> | null = null;
 let queuedQuiet = true;
 let queuedFresh = false;
 
-async function runSync(quiet: boolean, mustFetch: boolean): Promise<boolean> {
+async function runSync(quiet: boolean): Promise<boolean> {
   fetchStarted = false;
   // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
   const since = currentWriteSeq();
@@ -116,9 +114,8 @@ async function runSync(quiet: boolean, mustFetch: boolean): Promise<boolean> {
     let saved = await flush();
     if (!saved && !isSaveFailing()) saved = await flush();
     if (!saved) return false;
-    // While live updates are on, a routine automatic check only needs to save: other devices' changes arrive on
-    // their own. Catching up after a gap (reconnecting, coming back to the app) always fetches.
-    if (quiet && !mustFetch && useSyncStatus.getState().live) return true;
+    // Always fetch: it's only the changes since the last fetch (tiny), and it catches anything a live update
+    // missed or delivered late.
     fetchStarted = true;
     await trackFetch(() => pullAll(since), quiet);
     return true;
@@ -137,7 +134,7 @@ async function runSync(quiet: boolean, mustFetch: boolean): Promise<boolean> {
  */
 export function syncNow(quiet = false, fresh = false): Promise<boolean> {
   if (!loaded || !useAuth.getState().token) return Promise.resolve(false);
-  if (!running) return (running = runSync(quiet, fresh));
+  if (!running) return (running = runSync(quiet));
   // The running sync hasn't fetched yet, so what it fetches will already include this request's changes.
   if (!fetchStarted && !fresh) return running;
   // It's mid-fetch: run once more afterwards, so the result is never older than this request.
@@ -283,11 +280,9 @@ useAuth.subscribe((state, prev) => {
 
 if (typeof window !== 'undefined') {
   // Keep an open studio current, and keep trying to save changes the server didn't get.
+  // Backstop for live updates: fetch what changed once a minute while the app is on screen.
   window.setInterval(() => {
-    if (document.visibilityState !== 'visible') return;
-    const { live, checkedAt } = useSyncStatus.getState();
-    if (!live) void syncNow(true);
-    else if (!checkedAt || Date.now() - checkedAt > SAFETY_CHECK_MS) void syncNow(true, true); // safety check
+    if (document.visibilityState === 'visible') void syncNow(true);
   }, REFRESH_EVERY_MS);
   window.setInterval(() => {
     if (useSyncStatus.getState().phase === 'unsaved') void flush();

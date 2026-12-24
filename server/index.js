@@ -26,7 +26,7 @@ app.use(express.json({ limit: '10mb' }));
 // Signed-in accounts always get through, and the sign-in routes themselves are always reachable.
 app.use('/api', (req, res, next) => {
   const key = (process.env.API_KEY || '').trim();
-  if (!key || req.path === '/health' || req.path.startsWith('/auth/')) return next();
+  if (!key || req.path === '/health' || req.path === '/health/stream' || req.path.startsWith('/auth/')) return next();
   if (req.get('x-api-key') === key || userFromRequest(req)) return next();
   res.status(401).json({ error: 'Missing or invalid API key' });
 });
@@ -36,6 +36,23 @@ app.use('/api/auth', authRouter);
 app.get('/api/health', (_req, res) => {
   // `commit` (set by Render for each deploy) shows which version of the server is running.
   res.json({ ok: true, storage: 'mongodb', commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null, time: new Date().toISOString() });
+});
+
+// Check that live updates reach devices in real time: five ticks, one a second, sent the same way as
+// /api/events (no data involved). If they arrive all together at the end, something in between buffers them.
+app.get('/api/health/stream', (req, res) => {
+  res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders();
+  let tick = 0;
+  const timer = setInterval(() => {
+    tick += 1;
+    res.write(`data: ${JSON.stringify({ tick, at: Date.now() })}\n\n`);
+    if (tick >= 5) {
+      clearInterval(timer);
+      res.end();
+    }
+  }, 1000);
+  req.on('close', () => clearInterval(timer));
 });
 
 // Uploaded photos, audio and video (multer → Cloudinary): /api/files/:id.

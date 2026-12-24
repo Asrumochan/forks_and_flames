@@ -691,13 +691,13 @@ const tableByName = (name: string) => db.tables.find((t) => t.name === name);
 
 /**
  * Applies a live update from another device: rows of a server `collection` that were saved there.
- * Rows changed on this device and not yet confirmed by a fresh fetch are left alone (this device's edit wins
- * until the next fetch settles it). Returns false for a collection this app doesn't know.
+ * Only rows with an edit of this device still on its way to the server are left alone (that edit lands after it,
+ * so it wins); everything else takes the update at once. Returns false for a collection this app doesn't know.
  */
 export function applyRemoteChange(collection: string, put: Row[], del: string[]): boolean {
   const table = tableByName(localName(collection));
   if (!table) return false;
-  const skip = new Set([...unsavedIds(table.name), ...idsWrittenSince(table.name, 0)]);
+  const skip = new Set(unsavedIds(table.name));
   table.applyRemote(Array.isArray(put) ? put : [], Array.isArray(del) ? del : [], skip);
   useSyncStatus.setState({ checkedAt: Date.now() });
   return true;
