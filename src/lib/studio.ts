@@ -14,7 +14,9 @@ import {
   onChangesSaved,
   remoteName,
   restoreUnsavedChanges,
+  isSaveFailing,
   resumeUploads,
+  sendStuckChanges,
   setLive,
   trackFetch,
   unsavedIds,
@@ -110,7 +112,10 @@ async function runSync(quiet: boolean, mustFetch: boolean): Promise<boolean> {
   // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
   const since = currentWriteSeq();
   try {
-    if (!(await flush())) return false;
+    // A save cancelled on coming back to the app is resent at once (see db.flush): wait for that attempt too.
+    let saved = await flush();
+    if (!saved && !isSaveFailing()) saved = await flush();
+    if (!saved) return false;
     // While live updates are on, a routine automatic check only needs to save: other devices' changes arrive on
     // their own. Catching up after a gap (reconnecting, coming back to the app) always fetches.
     if (quiet && !mustFetch && useSyncStatus.getState().live) return true;
@@ -286,6 +291,7 @@ if (typeof window !== 'undefined') {
   }, REFRESH_EVERY_MS);
   window.setInterval(() => {
     if (useSyncStatus.getState().phase === 'unsaved') void flush();
+    else sendStuckChanges();
     if (document.visibilityState === 'visible') reviveLive();
   }, RETRY_EVERY_MS);
 

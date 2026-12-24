@@ -390,8 +390,12 @@ export function flush(): Promise<boolean> {
         if (sent) queueMicrotask(() => savedListeners.forEach((listener) => listener()));
         return true;
       } catch (err) {
-        // Cancelled because the app came back on screen: the fresh sync that follows saves it.
-        if ((err as ApiError).cancelled) return false;
+        // Cancelled because the app came back on screen (the phone had left the request hanging): send the
+        // changes again straight away, once this attempt has finished. Not an error, so nothing is shown.
+        if ((err as ApiError).cancelled) {
+          queueMicrotask(() => void flush());
+          return false;
+        }
         if (!failing) {
           toast.error("Couldn't save your changes", {
             description: `${(err as Error).message} They'll be saved once the server is reachable.`,
@@ -412,6 +416,17 @@ export function flush(): Promise<boolean> {
 }
 
 export const hasUnsavedChanges = () => pending.size > 0 || pendingFiles.size > 0 || flushing !== null;
+/**
+ * Safety net: changes waiting with no save running get sent now. Whatever left them behind, the sync button can't
+ * stay on "Syncing…" with nothing actually happening.
+ */
+export function sendStuckChanges() {
+  if (pending.size && !flushing) void flush();
+}
+
+/** Whether a save failed and its changes are waiting for a retry ("Not saved"). */
+export const isSaveFailing = () => failing;
+
 /** Retries paused uploads right away (the app came back on screen, or back online). */
 export function resumeUploads() {
   retryUploadAt.clear();
