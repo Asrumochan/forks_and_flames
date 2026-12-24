@@ -52,9 +52,18 @@ function toDoc(userId, row, now, actor) {
 const putOp = (userId, row, now, actor) => ({
   replaceOne: { filter: { userId, id: row.id }, replacement: toDoc(userId, row, now, actor), upsert: true },
 });
-const deleteOp = (userId, id, now) => ({
-  replaceOne: { filter: { userId, id }, replacement: { userId, id, _deleted: true, _mt: now }, upsert: true },
+const deleteOp = (userId, id, now, actor) => ({
+  replaceOne: { filter: { userId, id }, replacement: { userId, id, _deleted: true, _mt: now, updatedBy: actor }, upsert: true },
 });
+
+/**
+ * Deletes the Cloudinary files of deleted media / audio rows in the background: the app gets its answer straight
+ * away instead of waiting for Cloudinary.
+ */
+function cleanUpFiles(collection, userId, ids) {
+  if (!ids.length || !FILE_OWNERS.has(collection)) return;
+  deleteFiles(userId, ids).catch((err) => console.warn(`⚠️  Could not delete files of ${collection} ${ids.join(', ')}: ${err?.message || err}`));
+}
 
 /** Tells the account's other devices what changed (see events.js). */
 const announce = (req, event) => publish(req.userId, event, req.get('x-client-id'));
@@ -160,31 +169,42 @@ dataRouter.use((req, res, next) => {
 dataRouter.get('/data', wrap(async (req, res) => {
   const serverTime = Date.now();
   const since = Number(req.query.since);
-  const account = await meta().findOne({ userId: req.userId });
-  const incremental =
-    Number.isFinite(since) && since > 0 && serverTime - since < TOMBSTONE_MS && !((account?.resetAt ?? 0) > since);
-
-  if (!incremental) {
+  const sendTimed = (body) => {
+    res.set('Server-Timing', `db;dur=${Date.now() - serverTime}`);
+    return sendJson(req, res, body);
+  };
+  const everything = async () => {
     const entries = await Promise.all(
       COLLECTIONS.map(async (name) => [name, await col(name).find(live(req.userId), ROW_FIELDS).toArray()]),
     );
-    return sendJson(req, res, { ...Object.fromEntries(entries), _meta: { serverTime, full: true } });
-  }
+    return { ...Object.fromEntries(entries), _meta: { serverTime, full: true } };
+  };
+
+  if (!(Number.isFinite(since) && since > 0 && serverTime - since < TOMBSTONE_MS)) return sendTimed(await everything());
+
+  // The restore check runs alongside the change queries: one trip to the database instead of two.
+  const [account, perCollection] = await Promise.all([
+    meta().findOne({ userId: req.userId }),
+    Promise.all(
+      COLLECTIONS.map(async (name) => [
+        name,
+        await col(name)
+          .find({ userId: req.userId, _mt: { $gt: since - SINCE_OVERLAP_MS } }, { projection: { _id: 0, userId: 0, _mt: 0 } })
+          .toArray(),
+      ]),
+    ),
+  ]);
+  if ((account?.resetAt ?? 0) > since) return sendTimed(await everything()); // a backup was restored since
 
   const changes = {};
   const deleted = {};
-  await Promise.all(
-    COLLECTIONS.map(async (name) => {
-      const docs = await col(name)
-        .find({ userId: req.userId, _mt: { $gt: since - SINCE_OVERLAP_MS } }, { projection: { _id: 0, userId: 0, _mt: 0 } })
-        .toArray();
-      for (const doc of docs) {
-        if (doc._deleted) (deleted[name] ??= []).push(doc.id);
-        else (changes[name] ??= []).push(doc);
-      }
-    }),
-  );
-  sendJson(req, res, { _meta: { serverTime, full: false }, changes, deleted });
+  for (const [name, docs] of perCollection) {
+    for (const doc of docs) {
+      if (doc._deleted) (deleted[name] ??= []).push(doc.id);
+      else (changes[name] ??= []).push(doc);
+    }
+  }
+  sendTimed({ _meta: { serverTime, full: false }, changes, deleted });
 }));
 
 dataRouter.put('/data', wrap(async (req, res) => {
@@ -216,24 +236,22 @@ dataRouter.post('/changes', wrap(async (req, res) => {
   if (total > MAX_CHANGES) return res.status(413).json({ error: `Too many changes in one request (${MAX_CHANGES} max).` });
 
   const now = Date.now();
+  // One write per collection, all at once. createdBy / updatedBy are part of each document (see toDoc / deleteOp).
   await Promise.all(
-    batches.map(async ({ name, put, del }) => {
-      await col(name).bulkWrite([...put.map((row) => putOp(req.userId, row, now, req.userName)), ...del.map((id) => deleteOp(req.userId, id, now))], {
-        ordered: false,
-      });
-      await col(name).updateMany({ userId: req.userId, id: { $in: put.map((row) => row.id) } }, { $set: { updatedBy: req.userName } });
-      if (put.length) {
-        await col(name).updateMany(
-          { userId: req.userId, id: { $in: put.map((row) => row.id) }, $or: [{ createdBy: { $exists: false } }, { createdBy: null }] },
-          { $set: { createdBy: req.userName } },
-        );
-      }
-      if (del.length) await col(name).updateMany({ userId: req.userId, id: { $in: del } }, { $set: { updatedBy: req.userName } });
-      if (del.length && FILE_OWNERS.has(name)) await deleteFiles(req.userId, del);
-    }),
+    batches.map(({ name, put, del }) =>
+      col(name).bulkWrite(
+        [...put.map((row) => putOp(req.userId, row, now, req.userName)), ...del.map((id) => deleteOp(req.userId, id, now, req.userName))],
+        { ordered: false },
+      ),
+    ),
   );
-  for (const { name, put, del } of batches) announceChange(req, name, put, del);
+  res.set('Server-Timing', `db;dur=${Date.now() - now}`);
   res.json({ ok: true, serverTime: now });
+  // After answering: tell the account's other devices, and remove deleted rows' files from Cloudinary.
+  for (const { name, put, del } of batches) {
+    announceChange(req, name, put, del);
+    cleanUpFiles(name, req.userId, del);
+  }
 }));
 
 // ───────── One collection: /api/videos, /api/tasks, … ─────────
@@ -247,9 +265,7 @@ dataRouter.use('/:collection', (req, res, next) => {
   next();
 }, collection);
 
-const afterDelete = async (req, ids) => {
-  if (FILE_OWNERS.has(req.collectionName)) await deleteFiles(req.userId, ids);
-};
+const afterDelete = (req, ids) => cleanUpFiles(req.collectionName, req.userId, ids);
 
 collection.get('/', wrap(async (req, res) => {
   const rows = await req.collection.find(live(req.userId), ROW_FIELDS).toArray();
@@ -266,19 +282,11 @@ collection.post('/bulk', wrap(async (req, res) => {
   if (!Array.isArray(put) || !put.every(isRow)) return res.status(400).json({ error: '"put" must be a list of rows with an "id".' });
   if (!Array.isArray(del) || !del.every(validId)) return res.status(400).json({ error: '"delete" must be a list of ids.' });
   const now = Date.now();
-  const ops = [...put.map((row) => putOp(req.userId, row, now, req.userName)), ...del.map((id) => deleteOp(req.userId, id, now))];
+  const ops = [...put.map((row) => putOp(req.userId, row, now, req.userName)), ...del.map((id) => deleteOp(req.userId, id, now, req.userName))];
   if (ops.length) await req.collection.bulkWrite(ops, { ordered: false });
-  if (put.length) {
-    await req.collection.updateMany({ userId: req.userId, id: { $in: put.map((row) => row.id) } }, { $set: { updatedBy: req.userName } });
-    await req.collection.updateMany(
-      { userId: req.userId, id: { $in: put.map((row) => row.id) }, $or: [{ createdBy: { $exists: false } }, { createdBy: null }] },
-      { $set: { createdBy: req.userName } },
-    );
-  }
-  if (del.length) await req.collection.updateMany({ userId: req.userId, id: { $in: del } }, { $set: { updatedBy: req.userName } });
-  await afterDelete(req, del);
-  if (ops.length) announceChange(req, req.collectionName, put, del);
   res.json({ ok: true, put: put.length, deleted: del.length, serverTime: now });
+  if (ops.length) announceChange(req, req.collectionName, put, del);
+  afterDelete(req, del);
 }));
 
 collection.get('/:id', wrap(async (req, res) => {
@@ -293,7 +301,6 @@ collection.post('/', wrap(async (req, res) => {
     return res.status(409).json({ error: 'A row with this id already exists.' });
   }
   await req.collection.bulkWrite([putOp(req.userId, req.body, Date.now(), req.userName)]);
-  await req.collection.updateOne({ userId: req.userId, id: req.body.id }, { $set: { updatedBy: req.userName, createdBy: req.userName } });
   announceChange(req, req.collectionName, [req.body]);
   res.status(201).json(toRow(req.body));
 }));
@@ -303,10 +310,6 @@ collection.put('/:id', wrap(async (req, res) => {
   const row = { ...req.body, id: req.params.id };
   if (!isRow(row)) return res.status(400).json({ error: 'That id is not valid.' });
   await req.collection.bulkWrite([putOp(req.userId, row, Date.now(), req.userName)]);
-  await req.collection.updateMany(
-    { userId: req.userId, id: row.id, $or: [{ createdBy: { $exists: false } }, { createdBy: null }] },
-    { $set: { createdBy: req.userName } },
-  );
   announceChange(req, req.collectionName, [row]);
   res.json(toRow(row));
 }));
@@ -336,7 +339,7 @@ collection.delete('/:id', wrap(async (req, res) => {
     { userId: req.userId, id: req.params.id, _deleted: true, _mt: now, updatedBy: req.userName },
   );
   if (!matchedCount) return res.status(404).json({ error: 'Not found.' });
-  await afterDelete(req, [req.params.id]);
-  announceChange(req, req.collectionName, [], [req.params.id]);
   res.status(204).end();
+  announceChange(req, req.collectionName, [], [req.params.id]);
+  afterDelete(req, [req.params.id]);
 }));

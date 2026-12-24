@@ -14,6 +14,7 @@ import {
   onChangesSaved,
   remoteName,
   restoreUnsavedChanges,
+  resumeUploads,
   setLive,
   trackFetch,
   unsavedIds,
@@ -102,14 +103,17 @@ let running: Promise<boolean> | null = null;
 let fetchStarted = false;
 let queued: Promise<boolean> | null = null;
 let queuedQuiet = true;
+let queuedFresh = false;
 
-async function runSync(quiet: boolean): Promise<boolean> {
+async function runSync(quiet: boolean, mustFetch: boolean): Promise<boolean> {
   fetchStarted = false;
   // Counted before saving, so anything edited from here on stays on screen when the fresh data arrives.
   const since = currentWriteSeq();
   try {
     if (!(await flush())) return false;
-    if (quiet && useSyncStatus.getState().live) return true;
+    // While live updates are on, a routine automatic check only needs to save: other devices' changes arrive on
+    // their own. Catching up after a gap (reconnecting, coming back to the app) always fetches.
+    if (quiet && !mustFetch && useSyncStatus.getState().live) return true;
     fetchStarted = true;
     await trackFetch(() => pullAll(since), quiet);
     return true;
@@ -128,15 +132,16 @@ async function runSync(quiet: boolean): Promise<boolean> {
  */
 export function syncNow(quiet = false, fresh = false): Promise<boolean> {
   if (!loaded || !useAuth.getState().token) return Promise.resolve(false);
-  if (!running) return (running = runSync(quiet));
+  if (!running) return (running = runSync(quiet, fresh));
   // The running sync hasn't fetched yet, so what it fetches will already include this request's changes.
   if (!fetchStarted && !fresh) return running;
   // It's mid-fetch: run once more afterwards, so the result is never older than this request.
   queuedQuiet = queued ? queuedQuiet && quiet : quiet;
+  queuedFresh = queued ? queuedFresh || fresh : fresh;
   if (!queued) {
     queued = running.then(() => {
       queued = null;
-      return syncNow(queuedQuiet);
+      return syncNow(queuedQuiet, queuedFresh);
     });
   }
   return queued;
@@ -163,7 +168,7 @@ function onLiveEvent(event: LiveEvent) {
     setLive(true);
     // Catch up on anything saved elsewhere while this device wasn't listening.
     const { checkedAt } = useSyncStatus.getState();
-    if (!running && (!checkedAt || Date.now() - checkedAt > 5_000)) void syncNow(true);
+    if (!running && (!checkedAt || Date.now() - checkedAt > 5_000)) void syncNow(true, true);
     return;
   }
   if (event.type === 'change' && applyRemoteChange(event.collection, event.put ?? [], event.delete ?? [])) return;
@@ -254,6 +259,7 @@ function reviveLive(now = false) {
 function onResume() {
   abortStaleRequests();
   reviveLive(true);
+  resumeUploads();
   void syncNow(true, true);
 }
 
@@ -275,7 +281,8 @@ if (typeof window !== 'undefined') {
   window.setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     const { live, checkedAt } = useSyncStatus.getState();
-    if (!live || !checkedAt || Date.now() - checkedAt > SAFETY_CHECK_MS) void syncNow(true);
+    if (!live) void syncNow(true);
+    else if (!checkedAt || Date.now() - checkedAt > SAFETY_CHECK_MS) void syncNow(true, true); // safety check
   }, REFRESH_EVERY_MS);
   window.setInterval(() => {
     if (useSyncStatus.getState().phase === 'unsaved') void flush();

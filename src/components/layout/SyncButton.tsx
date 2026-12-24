@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, CloudOff, RefreshCw, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, CloudOff, RefreshCw, UploadCloud, type LucideIcon } from 'lucide-react';
 import { toast } from '../../lib/toast';
-import { useSyncStatus, type SyncPhase } from '../../lib/db';
+import { resumeUploads, useSyncStatus, type SyncPhase } from '../../lib/db';
 import { useNow } from '../../lib/hooks';
 import { syncNow } from '../../lib/studio';
 import { cn } from '../../lib/utils';
@@ -55,11 +55,17 @@ function useSteadyPhase(phase: SyncPhase, minMs = 700): SyncPhase {
 
 /** The one place that shows whether everything is saved and up to date; tap it to sync now. */
 export default function SyncButton() {
-  const { phase, savedAt, checkedAt, error, live } = useSyncStatus();
+  const { phase, savedAt, checkedAt, error, live, pendingUploads, activeUploads } = useSyncStatus();
   const [busy, setBusy] = useState(false);
   const shown = useSteadyPhase(busy ? 'syncing' : phase);
   const now = useNow(15_000).getTime();
-  const look = LOOK[shown];
+  // Changes all saved but files still going up (they have their own queue): say so, not "Syncing…".
+  const uploadsOnly = shown === 'synced' && pendingUploads > 0;
+  const look = uploadsOnly
+    ? activeUploads > 0
+      ? { label: `Uploading ${pendingUploads}…`, icon: UploadCloud, tone: LOOK.syncing.tone }
+      : { label: 'Upload paused', icon: UploadCloud, tone: LOOK.unsaved.tone }
+    : LOOK[shown];
   const Icon = look.icon;
 
   const details: Record<SyncPhase, string> = {
@@ -69,8 +75,15 @@ export default function SyncButton() {
     offline: `Can't reach the server${error ? ` (${error})` : ''}, so this may not be the latest data. Tap to try again.`,
   };
 
+  const title = uploadsOnly
+    ? activeUploads > 0
+      ? `${pendingUploads} file${pendingUploads === 1 ? '' : 's'} uploading in the background. Your other changes are saved.`
+      : 'An upload is paused and will try again shortly. Tap to retry now.'
+    : details[shown];
+
   const run = async () => {
     if (busy) return;
+    resumeUploads();
     setBusy(true);
     const ok = await syncNow();
     setBusy(false);
@@ -88,16 +101,16 @@ export default function SyncButton() {
       type="button"
       onClick={() => void run()}
       disabled={shown === 'syncing'}
-      title={details[shown]}
-      aria-label={`${look.label}. ${details[shown]}`}
+      title={title}
+      aria-label={`${look.label}. ${title}`}
       className={cn(
         'focus-ring inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold ring-1 ring-inset transition-colors disabled:cursor-default sm:px-3 sm:text-sm',
         look.tone,
       )}
     >
       <span className="relative grid place-items-center">
-        <Icon className={cn('h-4 w-4 shrink-0', shown === 'syncing' && 'animate-spin')} />
-        {live && shown === 'synced' && (
+        <Icon className={cn('h-4 w-4 shrink-0', shown === 'syncing' && 'animate-spin', uploadsOnly && activeUploads > 0 && 'animate-pulse')} />
+        {live && shown === 'synced' && !uploadsOnly && (
           <span className="absolute -right-1 -top-1 flex h-2 w-2" aria-hidden>
             <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 motion-safe:animate-ping" />
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />

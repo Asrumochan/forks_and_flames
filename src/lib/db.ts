@@ -67,6 +67,9 @@ type FileJob = { table: string; id: string; blob: Blob };
 const pending = new Map<string, Op>();
 const pendingFiles = new Map<string, FileJob>();
 const failedFiles = new Map<string, string>();
+/** Files uploading right now, and when files whose upload failed may be tried again (see startUploads). */
+const activeUploads = new Set<string>();
+const retryUploadAt = new Map<string, number>();
 let flushing: Promise<boolean> | null = null;
 let flushQueued = false;
 let failing = false;
@@ -84,8 +87,10 @@ interface SyncStatus {
   error: string | null;
   /** True while the live connection is open: changes from other devices arrive the moment they're saved. */
   live: boolean;
-  /** Files currently uploading to Cloudinary. */
+  /** Files waiting to upload to Cloudinary (uploading now, queued, or waiting to retry). */
   pendingUploads: number;
+  /** Files uploading right now. */
+  activeUploads: number;
 }
 
 export const useSyncStatus = create<SyncStatus>(() => ({
@@ -95,6 +100,7 @@ export const useSyncStatus = create<SyncStatus>(() => ({
   error: null,
   live: false,
   pendingUploads: 0,
+  activeUploads: 0,
 }));
 
 export const setLive = (live: boolean) => {
@@ -105,11 +111,12 @@ let syncJobs = 0;
 let syncError: string | null = null;
 
 function updateSyncStatus() {
-  const waiting = pending.size > 0 || pendingFiles.size > 0;
+  // Only changes count here; files have their own queue (pendingUploads / activeUploads below).
+  const waiting = pending.size > 0;
   // Changes on their way to the server show as "Syncing…" until it answers; "Not saved" only after a save failed.
   const phase: SyncPhase =
     syncJobs > 0 || (waiting && !failing) ? 'syncing' : waiting ? 'unsaved' : syncError ? 'offline' : 'synced';
-  useSyncStatus.setState({ phase, error: syncError, pendingUploads: pendingFiles.size });
+  useSyncStatus.setState({ phase, error: syncError, pendingUploads: pendingFiles.size, activeUploads: activeUploads.size });
 }
 
 /** Runs a fetch from the server and records the outcome. `quiet` fetches (background refreshes) don't show "Syncing…". */
@@ -237,6 +244,7 @@ function queueFile(table: string, id: string, blob: Blob) {
   }
   pendingFiles.set(id, { table, id, blob });
   failedFiles.delete(`${table}/${id}`);
+  retryUploadAt.delete(id);
   updateSyncStatus();
   scheduleFlush();
 }
@@ -291,12 +299,40 @@ async function sendPending() {
     }
     backUpPending();
   }
-  // Rows first, so the server never gets a file for a row it doesn't have yet.
-  const ready = [...pendingFiles].filter(([id, job]) => !pending.has(`${job.table}/${id}`));
-  for (let i = 0; i < ready.length; i += UPLOAD_CONCURRENCY) {
-    const chunk = ready.slice(i, i + UPLOAD_CONCURRENCY);
-    await Promise.all(chunk.map(([id, job]) => sendFile(id, job)));
+}
+
+// ───────────────────────── Uploads (their own queue) ─────────────────────────
+// Files upload separately from saving: a big video never holds up other changes, and a failed upload is retried
+// on its own. A file only goes up once its row is on the server.
+const UPLOAD_RETRY_MS = 20_000;
+let uploadTimer: number | undefined;
+
+function startUploads() {
+  window.clearTimeout(uploadTimer);
+  const now = Date.now();
+  for (const [id, job] of pendingFiles) {
+    if (activeUploads.size >= UPLOAD_CONCURRENCY) break;
+    if (activeUploads.has(id) || pending.has(`${job.table}/${id}`) || (retryUploadAt.get(id) ?? 0) > now) continue;
+    activeUploads.add(id);
+    void sendFile(id, job)
+      .then(() => retryUploadAt.delete(id))
+      .catch((err: Error) => {
+        // Connection trouble or a server hiccup: keep the file and try again in a little while.
+        const key = `${job.table}/${id}`;
+        if (!failedFiles.has(key)) toast.error('Upload paused', { description: `${err.message} Trying again shortly.` });
+        failedFiles.set(key, err.message);
+        retryUploadAt.set(id, Date.now() + UPLOAD_RETRY_MS);
+      })
+      .finally(() => {
+        activeUploads.delete(id);
+        updateSyncStatus();
+        startUploads();
+      });
   }
+  updateSyncStatus();
+  // Wake up for the next retry, if one is waiting.
+  const waits = [...pendingFiles.keys()].filter((id) => !activeUploads.has(id)).map((id) => retryUploadAt.get(id) ?? 0).filter((t) => t > now);
+  if (waits.length) uploadTimer = window.setTimeout(startUploads, Math.min(...waits) - now + 50);
 }
 
 async function sendFile(id: string, job: FileJob) {
@@ -340,7 +376,7 @@ export function flush(): Promise<boolean> {
       updateSyncStatus();
       let sent = false;
       try {
-        while (pending.size || pendingFiles.size) {
+        while (pending.size) {
           await sendPending();
           sent = true;
         }
@@ -348,6 +384,8 @@ export function flush(): Promise<boolean> {
         failing = false;
         syncError = null;
         useSyncStatus.setState({ savedAt: Date.now() });
+        // Rows are on the server now, so their files can go up (in the background).
+        if (pendingFiles.size) queueMicrotask(startUploads);
         // Runs once this save has fully finished (after `finally`), so listeners can start the next step.
         if (sent) queueMicrotask(() => savedListeners.forEach((listener) => listener()));
         return true;
@@ -374,6 +412,12 @@ export function flush(): Promise<boolean> {
 }
 
 export const hasUnsavedChanges = () => pending.size > 0 || pendingFiles.size > 0 || flushing !== null;
+/** Retries paused uploads right away (the app came back on screen, or back online). */
+export function resumeUploads() {
+  retryUploadAt.clear();
+  if (pendingFiles.size) startUploads();
+}
+
 /** Whether this row's file is still uploading. */
 export const isFileUploading = (table: string, id: string) => {
   const job = pendingFiles.get(id);
@@ -391,8 +435,9 @@ export const retryFileUpload = (table: string, id: string) => {
   return true;
 };
 
-// Success messages ("Task added") wait until the server has confirmed the changes (see toast.ts).
-setSaveWaiter(() => (hasUnsavedChanges() ? flush() : null));
+// Success messages ("Task added") wait until the server has confirmed the changes (see toast.ts). Uploads aren't
+// waited for: they show their own "Uploading…" → "uploaded" message.
+setSaveWaiter(() => (pending.size > 0 || flushing !== null ? flush() : null));
 
 /** Ids in `table` with changes that haven't reached the server yet. */
 export const unsavedIds = (table: string) => [...pending.values()].filter((o) => o.table === table).map((o) => o.id);
@@ -403,6 +448,8 @@ export function discardPending() {
   pendingFiles.clear();
   writtenAt.clear();
   failedFiles.clear();
+  retryUploadAt.clear();
+  window.clearTimeout(uploadTimer);
   failing = false;
   syncError = null;
   useSyncStatus.setState({ savedAt: null, checkedAt: null, pendingUploads: 0 });
