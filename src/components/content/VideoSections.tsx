@@ -587,6 +587,7 @@ export function PlatformsSection({ item, save }: SectionProps) {
           <div className="flex items-center gap-2">
             <DraftInput
               value={u.url ?? ''}
+              liveCommit={false}
               onCommit={(v) => setUpload(u.platform, { url: v.trim() || undefined })}
               placeholder={`${PLATFORM_MAP[u.platform].label} post link`}
               className="py-2"

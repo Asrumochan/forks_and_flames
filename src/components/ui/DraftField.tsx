@@ -6,7 +6,7 @@ import { cn } from '../../lib/utils';
  * changes flow back in while the field isn't focused, and pending edits are
  * flushed on blur and on unmount.
  */
-function useDraft(value: string, onCommit: (v: string) => void, delay = 450) {
+function useDraft(value: string, onCommit: (v: string) => void, delay = 450, liveCommit = true) {
   const [draft, setDraft] = useState(value);
   const focused = useRef(false);
   const dirty = useRef(false);
@@ -49,8 +49,10 @@ function useDraft(value: string, onCommit: (v: string) => void, delay = 450) {
       setDraft(v);
       draftRef.current = v;
       dirty.current = true;
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(commit, delay);
+      if (liveCommit) {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(commit, delay);
+      }
     },
     onFocus: () => {
       focused.current = true;
@@ -65,12 +67,14 @@ function useDraft(value: string, onCommit: (v: string) => void, delay = 450) {
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'defaultValue'> & {
   value: string;
   onCommit: (v: string) => void;
+  /** Save while typing (debounced). Disable for fields like URLs to save only on blur. */
+  liveCommit?: boolean;
   /** Skip the boxed field styling (e.g. inline-editable headings). */
   bare?: boolean;
 };
 
-export function DraftInput({ value, onCommit, className, bare, onFocus, onBlur, ...props }: InputProps) {
-  const d = useDraft(value, onCommit);
+export function DraftInput({ value, onCommit, className, bare, onFocus, onBlur, liveCommit = true, ...props }: InputProps) {
+  const d = useDraft(value, onCommit, 450, liveCommit);
   return (
     <input
       {...props}
