@@ -1,19 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from '../../lib/toast';
-import { Camera, Flame, Loader2 } from 'lucide-react';
+import { Flame } from 'lucide-react';
 import { db } from '../../lib/db';
-import { createContent, createTask, updateContent } from '../../lib/actions';
-import { uploadFile } from '../../lib/api';
-import {
-  CATEGORIES,
-  CONTENT_EMOJIS,
-  FORMATS,
-  PLATFORMS,
-  PRIORITIES,
-  STICKY_COLORS,
-  TASK_TAGS,
-} from '../../lib/constants';
-import { uploadProblem } from '../../lib/config';
+import { createContent, createTask } from '../../lib/actions';
+import { CATEGORIES, FORMATS, PLATFORMS, PRIORITIES, STICKY_COLORS, TASK_TAGS } from '../../lib/constants';
 import { useContents, useStages } from '../../lib/hooks';
 import type { Category, Format, Platform, Priority, Stage, TaskTag } from '../../lib/types';
 import { cn, nowISO, pick, uid } from '../../lib/utils';
@@ -21,7 +11,7 @@ import { useUI, type QuickAddKind } from '../../store/ui';
 import { Modal } from '../ui/overlays';
 import { Button, Chip, DateInput, Field, Input, Select, Textarea } from '../ui/primitives';
 import { Segmented } from '../ui/motion';
-import { PlatformIcon } from '../ui/domain';
+import { AvatarPicker, PlatformIcon } from '../ui/domain';
 
 export default function QuickAdd() {
   const quickAdd = useUI((s) => s.quickAdd);
@@ -41,8 +31,6 @@ export default function QuickAdd() {
   const [publishDate, setPublishDate] = useState('');
   const [shootDate, setShootDate] = useState('');
   const [priority, setPriority] = useState<Priority>('medium');
-  const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [coverUploading, setCoverUploading] = useState(false);
   // task
   const [dueDate, setDueDate] = useState('');
   const [tag, setTag] = useState<TaskTag | ''>('');
@@ -65,15 +53,7 @@ export default function QuickAdd() {
     setTag('');
     setHeat(3);
     setUrl('');
-    setCoverFile(null);
   }, [quickAdd]);
-
-  const coverPreview = useMemo(() => (coverFile ? URL.createObjectURL(coverFile) : null), [coverFile]);
-  useEffect(() => {
-    return () => {
-      if (coverPreview) URL.revokeObjectURL(coverPreview);
-    };
-  }, [coverPreview]);
 
   const togglePlatform = (p: Platform) =>
     setPlatforms((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
@@ -86,12 +66,6 @@ export default function QuickAdd() {
       return;
     }
     if (kind === 'content') {
-      const problem = coverFile ? uploadProblem(coverFile) : null;
-      if (problem) {
-        toast.error('That photo is too big', { description: problem });
-        return;
-      }
-      const toastId = coverFile ? toast.loading('Adding video and uploading icon…') : undefined;
       const item = await createContent({
         title: text,
         emoji,
@@ -103,20 +77,7 @@ export default function QuickAdd() {
         shootDate: shootDate || undefined,
         priority,
       }, { starterTodos: true });
-      if (coverFile) {
-        setCoverUploading(true);
-        try {
-          const { url } = await uploadFile(`cover-${item.id}`, coverFile, coverFile.name);
-          await updateContent(item.id, { coverUrl: url });
-          toast.success('Video added 🍳', { id: toastId, description: 'Starter checklist ready', action: { label: 'Open', onClick: () => openContent(item.id) } });
-        } catch (err) {
-          toast.error('Video added, but icon upload failed', { id: toastId, description: (err as Error).message });
-        } finally {
-          setCoverUploading(false);
-        }
-      } else {
-        toast.success('Video added 🍳', { description: 'Starter checklist ready', action: { label: 'Open', onClick: () => openContent(item.id) } });
-      }
+      toast.success(`Video added ${emoji}`, { description: 'Starter checklist ready', action: { label: 'Open', onClick: () => openContent(item.id) } });
     } else if (kind === 'task') {
       await createTask({ title: text, dueDate: dueDate || undefined, priority, tag: tag || undefined, contentId: contentId || undefined });
       toast.success('Task added ✅');
@@ -175,37 +136,8 @@ export default function QuickAdd() {
 
         {kind === 'content' && (
           <>
-            <Field label="Cover emoji" as="div">
-              <div className="flex flex-wrap gap-1.5">
-                {CONTENT_EMOJIS.map((e) => (
-                  <button
-                    key={e}
-                    type="button"
-                    onClick={() => setEmoji(e)}
-                    className={cn(
-                      'grid h-9 w-9 place-items-center rounded-xl text-lg transition-all hover:scale-110',
-                      emoji === e ? 'bg-brand/15 ring-2 ring-brand' : 'bg-stone-900/[0.04] dark:bg-white/5',
-                    )}
-                  >
-                    {e}
-                  </button>
-                ))}
-              </div>
-            </Field>
-            <Field label="Cover image (optional)" as="div">
-              <label className="focus-ring flex cursor-pointer items-center gap-3 rounded-2xl bg-white/70 px-3 py-2.5 ring-1 ring-stone-200 transition hover:bg-white dark:bg-white/[0.04] dark:ring-white/10 dark:hover:bg-white/[0.07]">
-                <span className="grid h-10 w-10 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-brand/20 to-brand-2/20">
-                  {coverPreview ? <img src={coverPreview} alt="" className="h-full w-full object-cover" /> : <span className="text-xl">🍳</span>}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{coverFile?.name ?? 'Pick an image from your phone'}</span>
-                  <span className="muted text-xs">If skipped, the default bowl icon is used.</span>
-                </span>
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-stone-900/[0.05] text-stone-600 dark:bg-white/10 dark:text-stone-200">
-                  {coverUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
-                </span>
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} />
-              </label>
+            <Field label="Main ingredient" as="div">
+              <AvatarPicker value={emoji} onPick={setEmoji} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Format">

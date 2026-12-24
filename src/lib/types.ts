@@ -88,8 +88,8 @@ export interface ContentItem extends AuditInfo {
   id: string;
   title: string;
   description?: string;
+  /** The video's avatar (see VIDEO_AVATARS). */
   emoji: string;
-  coverUrl?: string;
   category: Category;
   format: Format;
   stage: Stage;

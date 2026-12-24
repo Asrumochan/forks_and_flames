@@ -231,7 +231,31 @@ export const ACCENTS: { id: AccentKey; label: string; from: string; to: string }
 ];
 
 export const AVATARS = ['👩‍🍳', '👨‍🍳', '🧑‍🍳', '🧳', '🌍', '🍜', '🍳', '📸', '🎬', '🌶️', '🥘', '🍣', '🏝️', '⛰️', '🚐', '🥭'];
-export const CONTENT_EMOJIS = ['🍛', '🍜', '🍳', '🥘', '🍕', '🍣', '🥗', '🍰', '🥭', '🌶️', '☕', '🍹', '✈️', '🏝️', '⛰️', '🏯', '🚂', '🛶', '🎥', '📸'];
+/** A video's avatar, chosen by its main ingredient (the pickers show the names). 🍳 is the default for new videos. */
+export const VIDEO_AVATARS: { emoji: string; label: string }[] = [
+  { emoji: '🍳', label: 'Any dish' },
+  { emoji: '🍗', label: 'Chicken' },
+  { emoji: '🍖', label: 'Mutton' },
+  { emoji: '🥚', label: 'Egg' },
+  { emoji: '🐟', label: 'Fish' },
+  { emoji: '🦐', label: 'Prawns' },
+  { emoji: '🦀', label: 'Crab' },
+  { emoji: '🥦', label: 'Veggies' },
+  { emoji: '🍄', label: 'Mushroom' },
+  { emoji: '🧀', label: 'Paneer' },
+  { emoji: '🥔', label: 'Potato' },
+  { emoji: '🍲', label: 'Dal & curry' },
+  { emoji: '🥬', label: 'Greens' },
+  { emoji: '🌽', label: 'Corn' },
+  { emoji: '🍚', label: 'Rice' },
+  { emoji: '🫓', label: 'Roti & bread' },
+  { emoji: '🍜', label: 'Noodles' },
+  { emoji: '🥗', label: 'Salad' },
+  { emoji: '🍰', label: 'Dessert' },
+  { emoji: '🥭', label: 'Fruit' },
+  { emoji: '☕', label: 'Drinks' },
+  { emoji: '✈️', label: 'Travel' },
+];
 
 export const STICKY_COLORS: Record<string, string> = {
   amber: 'bg-amber-100 text-amber-950 dark:bg-amber-300/15 dark:text-amber-50',

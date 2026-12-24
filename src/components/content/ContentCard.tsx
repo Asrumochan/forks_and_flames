@@ -29,7 +29,7 @@ export default function ContentCard({ item, tasks, overlay }: { item: ContentIte
       )}
     >
       <div className="flex items-start gap-3">
-        <ContentThumb emoji={item.emoji} coverUrl={item.coverUrl} category={item.category} size="sm" />
+        <ContentThumb emoji={item.emoji} category={item.category} size="sm" />
         <p className="line-clamp-2 flex-1 text-sm font-semibold leading-snug">{item.title}</p>
         {!overlay && (
           <Menu

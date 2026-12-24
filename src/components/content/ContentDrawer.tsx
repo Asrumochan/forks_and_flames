@@ -1,18 +1,18 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useLiveQuery } from '../../lib/live';
 import { motion } from 'framer-motion';
 import { Copy, Loader2, MoreHorizontal, Trash2, X } from 'lucide-react';
 import { createContent, deleteContent, setContentStage, updateContent, videoProgress } from '../../lib/actions';
-import { CATEGORY_MAP, CONTENT_EMOJIS } from '../../lib/constants';
+import { CATEGORY_MAP, VIDEO_AVATARS } from '../../lib/constants';
 import { db } from '../../lib/db';
 import { useStages } from '../../lib/hooks';
 import type { ContentItem, Task } from '../../lib/types';
 import { actorAlias, cn, timeAgo } from '../../lib/utils';
 import { useUI } from '../../store/ui';
-import { PriorityBadge, StagePill } from '../ui/domain';
+import { AvatarPicker, PriorityBadge, StagePill } from '../ui/domain';
 import { DraftInput } from '../ui/DraftField';
 import { ProgressBar } from '../ui/motion';
-import { Drawer, Menu, MenuItem, MenuSeparator } from '../ui/overlays';
+import { Drawer, Menu, MenuItem, MenuSeparator, Modal } from '../ui/overlays';
 import { Button } from '../ui/primitives';
 import {
   AudioSection,
@@ -28,11 +28,6 @@ import {
   TitleIdeasSection,
   TodoSection,
 } from './VideoSections';
-
-const coverThumb = (url?: string) =>
-  url && url.includes('res.cloudinary.com/') && url.includes('/image/upload/')
-    ? url.replace('/image/upload/', '/image/upload/c_fill,w_1400,h_700,q_auto,f_auto/')
-    : url;
 
 export default function ContentDrawer() {
   const id = useUI((s) => s.contentId);
@@ -112,7 +107,8 @@ function ContentDetail({ item, onClose }: { item: ContentItem; onClose: () => vo
   const save = (changes: Partial<ContentItem>) => updateContent(item.id, changes);
   const tasks = useLiveQuery(() => db.tasks.where('contentId').equals(item.id).toArray(), [item.id], [] as Task[]);
   const progress = videoProgress(item, tasks);
-  const bg = coverThumb(item.coverUrl);
+  const [pickingAvatar, setPickingAvatar] = useState(false);
+  const avatarName = VIDEO_AVATARS.find((a) => a.emoji === item.emoji)?.label;
 
   const duplicate = async () => {
     const { id: _id, createdAt: _c, updatedAt: _u, publishedAt: _p, ...rest } = item;
@@ -135,42 +131,28 @@ function ContentDetail({ item, onClose }: { item: ContentItem; onClose: () => vo
     <div className="flex h-full min-h-0 flex-col">
       {/* Header */}
       <div className={cn('relative shrink-0 overflow-hidden bg-gradient-to-br px-5 pb-5 pt-5 sm:rounded-tl-[2rem] sm:px-7', CATEGORY_MAP[item.category].gradient)}>
-        {bg ? (
-          <>
-            <img src={bg} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35" />
-            <div className="pointer-events-none absolute inset-0 bg-white/55 dark:bg-espresso-950/45" />
-          </>
-        ) : (
-          <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 rotate-12 select-none text-[150px] opacity-20">
-            {item.emoji}
-          </div>
-        )}
+        <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 rotate-12 select-none text-[150px] opacity-20">
+          {item.emoji}
+        </div>
         <div className="relative flex items-start gap-4">
-          <Menu
-            align="start"
-            trigger={
-              <button
-                type="button"
-                title="Change emoji"
-                className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-3xl bg-white/80 text-3xl shadow-soft transition hover:scale-105 hover:rotate-[-4deg] dark:bg-white/10 sm:h-16 sm:w-16 sm:text-4xl"
-              >
-                {item.coverUrl ? <img src={coverThumb(item.coverUrl)} alt="" className="h-full w-full object-cover" /> : item.emoji}
-              </button>
-            }
+          <button
+            type="button"
+            onClick={() => setPickingAvatar(true)}
+            title={avatarName ? `${avatarName} — change` : 'Change avatar'}
+            aria-label={`Avatar: ${avatarName ?? item.emoji}. Change it`}
+            className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-3xl bg-white/80 text-3xl shadow-soft transition hover:scale-105 hover:rotate-[-4deg] dark:bg-white/10 sm:h-16 sm:w-16 sm:text-4xl"
           >
-            <div className="grid grid-cols-5 gap-1 p-1">
-              {CONTENT_EMOJIS.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  onClick={() => void save({ emoji: e })}
-                  className="grid h-10 w-10 place-items-center rounded-lg text-xl transition hover:scale-110 hover:bg-stone-900/5 dark:hover:bg-white/10"
-                >
-                  {e}
-                </button>
-              ))}
-            </div>
-          </Menu>
+            {item.emoji}
+          </button>
+          <Modal open={pickingAvatar} onOpenChange={setPickingAvatar} title="Main ingredient" description="Pick the avatar for this video." size="sm">
+            <AvatarPicker
+              value={item.emoji}
+              onPick={(emoji) => {
+                setPickingAvatar(false);
+                if (emoji !== item.emoji) void save({ emoji });
+              }}
+            />
+          </Modal>
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap gap-1.5">
               <StagePill stage={item.stage} className="bg-white/70 dark:bg-white/10" />
